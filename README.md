@@ -16,6 +16,14 @@ A vertical 2D cell game. You climb floating islands. To reach each new island yo
 
 Rope is 2 fiber, cloth is 3 fiber, and a spring is 2 iron. Each island shows a hint the first time you stand on it. Ladders blow away above island 3.
 
+## Monsters
+
+You have 3 hearts. A monster's touch costs one and knocks you back (off a ladder, too). Reaching a new island heals you; 0 hearts and you are knocked out.
+
+- **Bats** (1 hit) from island 2 up, **hornets** (faster, 2 hits) higher up, **rock crawlers** (2 hits) patrolling islands 4, 5 and 7.
+- **Wooden sword** (2 wood + 1 fiber) unlocks on island 1; **iron sword** (2 iron + wood, twice the damage) on island 4.
+- Tap a monster, press F, or the ⚔ button. Bats and hornets drop fiber, crawlers drop iron.
+
 ## The way down
 
 Lighting the beacon brings a storm that wrecks everything that flies (rocket pack, hook, glider, balloon, helicopter). The only way down is a parachute: jump off, then press Jump again to open it. On the way down, a fall of more than 10 rows without it kills you.

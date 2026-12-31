@@ -91,6 +91,17 @@ window.playtest = (() => {
     }
   }
 
+  // Swing at any monster that comes close, like a player keeping an eye on the bats.
+  let guard = null;
+  function startGuard() {
+    clearInterval(guard);
+    guard = setInterval(() => {
+      if (state !== "playing") return;
+      const px = player.x + player.w / 2, py = player.y + player.h / 2;
+      if (monsters.some((m) => !m.dead && Math.hypot(m.x - px, m.y - py) < SWING_REACH)) { key("keydown", "KeyF"); key("keyup", "KeyF"); }
+    }, 90);
+  }
+
   async function run() {
     log.length = 0;
     if (state !== "playing") { key("keydown", "Enter"); key("keyup", "Enter"); await wait(300); }
@@ -104,6 +115,8 @@ window.playtest = (() => {
     note("island 1?", feet(), state);
     await gatherAround([5, 8, 11]);
     note("island 1 gathered", bag());
+    note("sword", await craft("sword"));
+    startGuard();
 
     await walkTo(12); await climbUp();
     await hold("KeyD", 300);
@@ -131,7 +144,8 @@ window.playtest = (() => {
     note("ladder column placed", placed, "failures", failures.length ? failures.join("; ") : "none", "feet", feet());
     await hold("KeyA", 500);
     await wait(300);
-    note("island 3?", feet(), "x", player.x.toFixed(2), "seen", [...seenLevels].join(","), state);
+    note("island 3?", feet(), "x", player.x.toFixed(2), "seen", [...seenLevels].join(","), state, "hearts", player.hearts,
+      "monsters killed", monsters.filter((m) => m.dead).length);
     return log;
   }
 

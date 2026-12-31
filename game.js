@@ -38,6 +38,12 @@ const HELI_SIDE = 6;
 const HINT_SECONDS = 7;
 const CHUTE_FALL = 3; // rows per second under an open parachute
 const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
+const MAX_HEARTS = 3;
+const HURT_GRACE = 1.2; // seconds you can't be hit again after a hit
+const KNOCK_SPEED = 8; // sideways speed of a knockback
+const KNOCK_TIME = 0.25;
+const SWING_COOLDOWN = 0.35;
+const SWING_REACH = 2.2; // the F key / button hits a monster this close
 const GLINT_EVERY = 3.5; // seconds between the faint glints of a buried parachute part
 
 // ---------- Cells ----------
@@ -104,10 +110,14 @@ const MATERIALS = Object.keys(ITEMS).filter((k) => !ITEMS[k].icon);
 const RECIPES = [
   { group: "gear", id: "ladder", unlock: 0, name: "Ladder ×4", needs: { wood: 2, fiber: 1 }, gives: { ladder: 4 },
     hint: "Select it, then tap an empty cell next to something." },
+  { group: "gear", id: "sword", unlock: 1, gear: "sword", name: "Wooden sword", needs: { wood: 2, fiber: 1 },
+    hint: "Bats live higher up. Tap a monster, or press ⚔ / F, to hit it." },
   { group: "gear", id: "jetpack", unlock: 2, gear: "jetpack", name: "Rocket pack", needs: { iron: 3, crystal: 2, wood: 2 },
     hint: "One tank. Hold Jump in the air to fly." },
   { group: "gear", id: "hook", unlock: 3, gear: "hook", name: "Grappling hook", needs: { rope: 2, iron: 1 },
     hint: `Select it, then tap a block up to ${HOOK_RANGE} cells away. Aim at an island's edge to pull yourself up onto it.` },
+  { group: "gear", id: "ironsword", unlock: 4, gear: "ironsword", name: "Iron sword", needs: { iron: 2, wood: 1 },
+    hint: "Hits twice as hard. Hornets and crawlers take two hits from a wooden sword." },
   { group: "gear", id: "pad", unlock: 4, name: "Bounce pad", needs: { spring: 1, cloth: 1, wood: 1 }, gives: { pad: 1 },
     hint: "Place it on the ground and step on it to launch high. Mine it to take it back." },
   { group: "gear", id: "glider", unlock: 5, gear: "glider", name: "Glider", needs: { cloth: 2, wood: 2 },
@@ -204,7 +214,7 @@ const GROUND = 225;
 // Each island's hint shows the first time you stand on it.
 const LEVELS = [
   { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "Climb the ladder. Gather wood and fiber, and watch the ground for a faint glint." },
-  { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood." },
+  { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood. Bats live above here: a sword keeps them off." },
   { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "No ladder from here. Craft ladders, or a rocket pack from iron and crystal." },
   { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here. A grappling hook could reach that edge." },
   { name: "Island 4", cx: 17, top: 166, hw: 5, hint: "A crate with a helicopter part is here. Build a bounce pad to launch yourself up." },
@@ -299,6 +309,28 @@ function bury(x, y, cell) {
   set(x, y, cell);
 }
 
+// ---------- Monsters ----------
+// flying ones chase you when you come close; crawlers patrol an island's top.
+const MONSTER_TYPES = {
+  bat: { hp: 1, speed: 3.2, range: 6, w: 0.8, h: 0.5, fly: true, drop: "fiber" },
+  hornet: { hp: 2, speed: 4.4, range: 7, w: 0.7, h: 0.55, fly: true, drop: "fiber" },
+  crawler: { hp: 2, speed: 1.4, w: 0.9, h: 0.6, fly: false, drop: "iron" },
+};
+const SPAWNS = [
+  ["bat", 17, L2.top - 5], ["bat", 9, L2.top - 2], ["bat", 13, L3.top + 6],
+  ["bat", 3, L3.top - 4], ["crawler", 19, L4.top], ["hornet", 12, L5.top + 4],
+  ["crawler", 4, L5.top], ["hornet", 13, L6.top + 8], ["hornet", 11, L7.top + 10],
+  ["crawler", 15, L7.top], ["hornet", 10, SUMMIT.top + 12],
+];
+let monsters = [];
+function spawnMonsters() {
+  monsters = SPAWNS.map(([type, x, y]) => {
+    const def = MONSTER_TYPES[type];
+    return { type, def, x: x + 0.5, y: def.fly ? y + 0.5 : y - def.h / 2, homeX: x + 0.5, homeY: y + 0.5,
+      hp: def.hp, vx: def.fly ? 0 : def.speed, vy: 0, t: x * 1.7, flee: 0, flash: 0, dead: false };
+  });
+}
+
 // ---------- State ----------
 let state; // "ready" | "playing" | "dead" | "won"
 let player, inv, camTop, camX, elapsed, mining, particles, toasts, invDirty, selected, seenLevels, hintTimer;
@@ -310,10 +342,11 @@ function reset() {
   player = {
     x: 5, y: GROUND - 1.7, w: 0.7, h: 1.7, vx: 0, vy: 0,
     onGround: false, climbing: false, face: 1,
-    gear: { jetpack: false, hook: false, glider: false, parachute: false },
+    gear: { jetpack: false, hook: false, glider: false, parachute: false, sword: false, ironsword: false },
     fuel: 0, thrusting: false, gliding: false, launched: false,
     chute: false, // the parachute is open
-    torn: false, // the parachute is torn and must be repaired before it opens again
+    torn: false,
+    hearts: MAX_HEARTS, hurtT: 0, knockT: 0, knockVx: 0, swingT: 0, swingCd: 0, // the parachute is torn and must be repaired before it opens again
     fallFrom: null, // the row a fall started from, to judge the landing
     hook: null, // { x, y, hanging }
     ride: null, // { type: "balloon" | "heli", fuel }
@@ -330,6 +363,7 @@ function reset() {
   hintTimer = 0;
   descending = false;
   tearDone = false;
+  spawnMonsters();
   invDirty = true;
   state = "ready";
   closeSheet();
@@ -360,6 +394,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR") { reset(); return; }
   if (e.code === "KeyC" || e.code === "KeyE") { toggleSheet(); return; }
   if (e.code === "KeyX") { endRide(); return; }
+  if (e.code === "KeyF") return; // read as a press in the frame loop
   if (/^Digit[1-9]$/.test(e.code)) { const k = slotKeys[Number(e.code.slice(5)) - 1]; if (k) useSlot(k); return; }
   if (state === "ready") start();
 });
@@ -414,6 +449,8 @@ canvas.addEventListener("pointerdown", (e) => {
   if (state === "ready") { start(); return; }
   if (state !== "playing" || aim.id !== null) return;
   const cell = aimCell();
+  const target = e.button === 0 && monsterAt(aim.x / T + camX, aim.y / T + camTop);
+  if (target) { swingAt(target); return; }
   if (selected === "hook" && e.button === 0) { fireHook(cell); return; }
   // Tap an empty cell to place; hold on a block to mine it.
   if (e.button === 2 || (e.button === 0 && isOpen(cell.x, cell.y))) { placeItem(cell); return; }
@@ -560,6 +597,8 @@ const groundBelow = () => standingOn((x, y) => isSolid(x, y) || (isLadder(x, y) 
 function updatePlayer(dt) {
   const input = readInput();
   if (input.left !== input.right) player.face = input.right ? 1 : -1;
+  for (const k of ["hurtT", "knockT", "swingT", "swingCd"]) player[k] = Math.max(0, player[k] - dt);
+  if (hit("KeyF")) swingNearest();
   if (player.ride) updateRide(dt, input);
   else if (player.hook) updateHook(dt, input);
   else updateWalk(dt, input);
@@ -609,7 +648,7 @@ function updateWalk(dt, input) {
 
   // Straight up for the first part of a pad launch, so you clear the island above.
   if (p.launched && p.vy > -BOUNCE * 0.4) p.launched = false;
-  p.vx = p.launched ? 0 : (input.right - input.left) * speed;
+  p.vx = p.knockT > 0 ? p.knockVx : p.launched ? 0 : (input.right - input.left) * speed;
   moveX(p.vx * dt);
   moveY(p.vy * dt, p.climbing || input.dn);
   if (!p.onGround && p.vy === 0 && !p.climbing) p.onGround = groundBelow();
@@ -644,6 +683,103 @@ function judgeFall() {
   if (p.chute) p.fallFrom = p.y; // floating down: the fall starts over
   else if (p.fallFrom === null && p.vy > 0) p.fallFrom = p.y;
   return false;
+}
+
+// ---------- Monsters: moving, hurting, being hit ----------
+const weaponDamage = () => (player.gear.ironsword ? 2 : player.gear.sword ? 1 : 0);
+const monsterBox = (m) => [m.x - m.def.w / 2, m.y - m.def.h / 2, m.x + m.def.w / 2, m.y + m.def.h / 2];
+const playerMid = () => [player.x + player.w / 2, player.y + player.h / 2];
+
+function monsterAt(wx, wy) {
+  return monsters.find((m) => !m.dead && Math.abs(m.x - wx) < m.def.w / 2 + 0.45 && Math.abs(m.y - wy) < m.def.h / 2 + 0.45);
+}
+
+function updateMonsters(dt) {
+  for (const m of monsters) {
+    if (m.dead || Math.abs(m.y - (camTop + VIEW_H / 2)) > VIEW_H) continue; // asleep off screen
+    m.t += dt;
+    m.flash = Math.max(0, m.flash - dt);
+    m.flee = Math.max(0, m.flee - dt);
+    if (m.def.fly) moveFlyer(m, dt); else moveCrawler(m, dt);
+    if (touchesPlayer(m)) hurt(m);
+  }
+}
+
+function moveFlyer(m, dt) {
+  const [px, py] = playerMid();
+  const dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy) || 1;
+  let tx, ty;
+  if (m.flee > 0) { tx = -dx / d; ty = -dy / d - 0.5; } // back off after a hit
+  else if (d < m.def.range && state === "playing") { tx = dx / d; ty = dy / d; }
+  else { // wander around home
+    const hx = m.homeX + Math.sin(m.t * 0.7) * 3 - m.x, hy = m.homeY + Math.sin(m.t * 1.3) * 1.5 - m.y;
+    const hd = Math.hypot(hx, hy) || 1;
+    tx = hx / hd * Math.min(1, hd); ty = hy / hd * Math.min(1, hd);
+  }
+  m.vx += (tx * m.def.speed - m.vx) * Math.min(1, dt * 3);
+  m.vy += (ty * m.def.speed - m.vy) * Math.min(1, dt * 3);
+  const nx = m.x + m.vx * dt, ny = m.y + m.vy * dt;
+  if (!isSolid(Math.floor(nx), Math.floor(m.y))) m.x = nx; else m.vx = 0;
+  if (!isSolid(Math.floor(m.x), Math.floor(ny))) m.y = ny; else m.vy = 0;
+}
+
+function moveCrawler(m, dt) {
+  const ahead = m.x + Math.sign(m.vx) * (m.def.w / 2 + 0.1);
+  const footRow = Math.floor(m.y + m.def.h / 2 + 0.1), bodyRow = Math.floor(m.y);
+  // turn at an edge or a wall
+  if (!isSolid(Math.floor(ahead), footRow) || isSolid(Math.floor(ahead), bodyRow)) m.vx = -m.vx;
+  else m.x += m.vx * dt;
+  if (!isSolid(Math.floor(m.x), footRow)) m.dead = true; // its ground was mined away
+}
+
+function touchesPlayer(m) {
+  const [a0, b0, a1, b1] = monsterBox(m), p = player;
+  return a1 > p.x && a0 < p.x + p.w && b1 > p.y && b0 < p.y + p.h;
+}
+
+function hurt(m) {
+  const p = player;
+  if (p.hurtT > 0 || state !== "playing") return;
+  p.hearts--;
+  p.hurtT = HURT_GRACE;
+  m.flee = 1.2;
+  spawnDebris(p.x, p.y, "#ff6b6b", 8);
+  if (p.hearts <= 0) { lose("Knocked out", `The ${m.type}s got you. A sword helps.`); return; }
+  if (p.ride) return; // the vehicle takes the bump
+  const dir = Math.sign(p.x + p.w / 2 - m.x) || 1;
+  p.knockT = KNOCK_TIME; p.knockVx = dir * KNOCK_SPEED;
+  p.vy = Math.min(p.vy, -6);
+  p.climbing = false; p.hook = null; p.onGround = false;
+}
+
+function swingNearest() {
+  const [px, py] = playerMid();
+  let best = null, bestD = SWING_REACH;
+  for (const m of monsters) {
+    if (m.dead) continue;
+    const d = Math.hypot(m.x - px, m.y - py);
+    if (d < bestD) { best = m; bestD = d; }
+  }
+  if (best) swingAt(best);
+  else if (weaponDamage()) { player.swingT = 0.2; player.swingCd = SWING_COOLDOWN; }
+}
+
+function swingAt(m) {
+  const p = player;
+  if (!weaponDamage()) { toast("Craft a sword to fight back", m.x, m.y - 0.5); return; }
+  if (p.swingCd > 0) return;
+  const [px, py] = playerMid();
+  if (Math.hypot(m.x - px, m.y - py) > REACH) { toast("Too far to hit", m.x, m.y - 0.5); return; }
+  p.face = m.x > px ? 1 : -1;
+  p.swingT = 0.2; p.swingCd = SWING_COOLDOWN;
+  m.hp -= weaponDamage();
+  m.flash = 0.15; m.flee = 0.8;
+  const d = Math.hypot(m.x - px, m.y - py) || 1;
+  if (m.def.fly) { m.vx = (m.x - px) / d * 9; m.vy = (m.y - py) / d * 9; }
+  if (m.hp > 0) return;
+  m.dead = true;
+  spawnDebris(m.x - 0.5, m.y - 0.5, m.type === "crawler" ? "#6b7388" : "#4b3a6b", 12);
+  give(m.def.drop, 1, m.x, m.y);
 }
 
 // ---------- Grappling hook ----------
@@ -878,7 +1014,8 @@ function checkLevel() {
     if (seenLevels.has(i) || Math.abs(feet - lv.top) > 0.05) return;
     if (mid < lv.cx - lv.hw || mid > lv.cx + lv.hw + 1) return;
     seenLevels.add(i);
-    if (descending) return; // on the way down the storm and the parachute do the talking
+    if (descending) return;
+    p.hearts = MAX_HEARTS; // a new island is a safe place to catch your breath // on the way down the storm and the parachute do the talking
     const fresh = RECIPES.filter((r) => r.unlock === i && r.group === "gear").map((r) => r.name);
     showHint(fresh.length ? `${lv.hint} New recipe: ${fresh.join(", ")}.` : lv.hint);
     invDirty = true;
@@ -1127,8 +1264,12 @@ const hudFuel = document.getElementById("hud-fuel");
 const hudFuelIcon = document.getElementById("hud-fuel-icon");
 const hudFuelBar = document.getElementById("hud-fuel-bar");
 
+const hudHearts = document.getElementById("hud-hearts");
+const hitBtn = document.getElementById("btn-hit");
 function renderHud() {
   const p = player;
+  hudHearts.textContent = "❤".repeat(Math.max(0, p.hearts)) + "♡".repeat(Math.max(0, MAX_HEARTS - p.hearts));
+  hitBtn.hidden = !weaponDamage();
   hudHeight.textContent = `${Math.max(0, Math.round(GROUND - (p.y + p.h)))} m`;
   hudTime.textContent = formatTime(elapsed);
   let fuel = null;
@@ -1415,6 +1556,7 @@ function drawTarget() {
 
 function drawPlayer(now) {
   const p = player;
+  if (p.hurtT > 0 && Math.floor(now / 80) % 2) return; // blink after a hit
   const px = p.x * T, py = p.y * T - camTop * T, w = p.w * T, h = p.h * T;
   if (p.hook) { // rope
     ctx.strokeStyle = "#d9c6a0";
@@ -1458,6 +1600,75 @@ function drawPlayer(now) {
   ctx.fillStyle = "#1b1b1b"; // eye
   ctx.fillRect(p.face > 0 ? px + w - 6 : px + 3, py + 7, 3, 3);
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
+  drawSword(px, py, w, h);
+}
+
+function drawMonsters(now) {
+  const off = camTop * T;
+  for (const m of monsters) {
+    if (m.dead) continue;
+    const x = m.x * T, y = m.y * T - off;
+    if (y < -40 || y > VH_PX + 40) continue;
+    if (m.type === "crawler") drawCrawler(m, x, y, now); else drawFlyer(m, x, y, now);
+  }
+}
+
+function drawFlyer(m, x, y, now) {
+  const flap = Math.sin(now / (m.type === "bat" ? 70 : 30) + m.t) * 7;
+  const body = m.flash > 0 ? "#fff" : m.type === "bat" ? "#4b3a6b" : "#e8b830";
+  ctx.fillStyle = m.flash > 0 ? "#fff" : m.type === "bat" ? "#2f2445" : "rgba(220,240,255,0.7)";
+  ctx.beginPath(); // wings
+  ctx.moveTo(x - 3, y); ctx.lineTo(x - 14, y - 4 - flap); ctx.lineTo(x - 9, y + 3);
+  ctx.moveTo(x + 3, y); ctx.lineTo(x + 14, y - 4 - flap); ctx.lineTo(x + 9, y + 3);
+  ctx.fill();
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(x, y, m.type === "bat" ? 6 : 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+  if (m.type === "hornet" && m.flash <= 0) { // stripes and sting
+    ctx.fillStyle = "#2a2a2a";
+    ctx.fillRect(x - 2, y - 5, 2, 10); ctx.fillRect(x + 3, y - 4, 2, 8);
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 1); ctx.lineTo(x - 11, y); ctx.lineTo(x - 7, y + 1); ctx.fill();
+  }
+  ctx.fillStyle = "#ff5a5a"; // eyes
+  ctx.fillRect(x + 1, y - 2, 2, 2); ctx.fillRect(x + 4, y - 2, 2, 2);
+}
+
+function drawCrawler(m, x, y, now) {
+  const step = Math.sin(now / 90 + m.t) * 2;
+  ctx.fillStyle = "#3d4250"; // legs
+  for (const lx of [-8, -3, 3, 8]) ctx.fillRect(x + lx - 1, y + 3, 2, 5 + (lx % 2 ? step : -step) * 0.5);
+  ctx.fillStyle = m.flash > 0 ? "#fff" : "#7a8296";
+  ctx.beginPath(); ctx.ellipse(x, y + 1, 11, 7, 0, Math.PI, 0); ctx.fill();
+  ctx.fillRect(x - 11, y, 22, 4);
+  ctx.fillStyle = "#5d6578";
+  ctx.fillRect(x - 6, y - 4, 3, 3); ctx.fillRect(x + 2, y - 5, 3, 3);
+  ctx.fillStyle = "#ffd56b"; // eyes
+  const ex = m.vx > 0 ? 6 : -8;
+  ctx.fillRect(x + ex, y - 1, 2, 2); ctx.fillRect(x + ex + 3, y - 1, 2, 2);
+}
+
+function drawSword(px, py, w, h) {
+  const p = player;
+  if (!weaponDamage()) return;
+  const cx = px + w / 2, cy = py + h * 0.45;
+  const swing = p.swingT > 0 ? 1 - p.swingT / 0.2 : -1; // -1 = resting at the side
+  const a = swing < 0 ? Math.PI * 0.35 : -Math.PI * 0.6 + swing * Math.PI * 0.9;
+  const dir = p.face;
+  ctx.save();
+  ctx.translate(cx + dir * 5, cy);
+  ctx.scale(dir, 1);
+  ctx.rotate(a);
+  ctx.fillStyle = p.gear.ironsword ? "#d8dee8" : "#c09060";
+  ctx.fillRect(0, -1.5, 16, 3);
+  ctx.fillStyle = "#6e4a26";
+  ctx.fillRect(-4, -1.5, 5, 3); ctx.fillRect(0, -4, 2, 8);
+  ctx.restore();
+  if (p.swingT > 0) { // the arc
+    ctx.strokeStyle = `rgba(255,255,255,${p.swingT * 3})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx + dir * 5, cy, 18, dir > 0 ? -1.2 : Math.PI - 0.6, dir > 0 ? 0.6 : Math.PI + 1.2);
+    ctx.stroke();
+  }
 }
 
 function drawChute(px, py, w) {
@@ -1555,6 +1766,7 @@ function frame(now) {
   if (state === "playing") {
     elapsed += dt;
     updatePlayer(dt);
+    if (state === "playing") updateMonsters(dt);
     updateMining(dt);
     if (state === "playing") updateCamera(dt);
   }
@@ -1566,6 +1778,7 @@ function frame(now) {
   ctx.translate(-camX * T, 0);
   drawWorld(now);
   drawTarget();
+  drawMonsters(now);
   drawPlayer(now);
   drawEffects();
   ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);

@@ -14,6 +14,7 @@
     <canvas id="game"></canvas>
 
     <div id="hud">
+      <span id="hud-hearts" aria-label="Hearts"></span>
       <span id="hud-height">0 m</span>
       <span id="hud-time">0:00</span>
       <span id="hud-fuel" hidden><b id="hud-fuel-icon"></b><i><i id="hud-fuel-bar"></i></i></span>
@@ -31,7 +32,10 @@
           <button data-key="KeyW" aria-label="Up">▲</button>
           <button data-key="KeyS" aria-label="Down">▼</button>
         </div>
-        <button data-key="Space" class="jump" aria-label="Jump">Jump</button>
+        <div class="stack">
+          <button data-key="KeyF" id="btn-hit" aria-label="Swing the sword" hidden>⚔</button>
+          <button data-key="Space" class="jump" aria-label="Jump">Jump</button>
+        </div>
       </div>
     </div>
 

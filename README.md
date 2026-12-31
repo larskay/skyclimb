@@ -1,6 +1,6 @@
 # Skyclimb
 
-A vertical 2D cell game. You climb floating islands. To reach each new island you gather parts on the way up and put them together into a way up: a ladder, a rocket pack, and later a helicopter and more. The view only scrolls up. Fall out of the bottom of it and you lose.
+A vertical 2D cell game. You climb floating islands. To reach each new island you gather parts on the way up and put them together into a way up: a ladder, a rocket pack, and later a helicopter and more. The view only scrolls up. Fall out of the bottom of it and you lose. At the summit you light the beacon, and then you have to get back down.
 
 ## The climb
 
@@ -14,7 +14,15 @@ A vertical 2D cell game. You climb floating islands. To reach each new island yo
 | 6 → 7 | hot-air balloon | 3 cloth, 2 rope, 2 wood, crystal |
 | 7 → summit | helicopter | seat, rotor, engine and fuel-tank crates (islands 4–7) + 2 iron |
 
-Rope is 2 fiber, cloth is 3 fiber, and a spring is 2 iron. Each island shows a hint the first time you stand on it.
+Rope is 2 fiber, cloth is 3 fiber, and a spring is 2 iron. Each island shows a hint the first time you stand on it. Ladders blow away above island 3.
+
+## The way down
+
+Lighting the beacon brings a storm that wrecks everything that flies (rocket pack, hook, glider, balloon, helicopter). The only way down is a parachute: jump off, then press Jump again to open it. On the way down, a fall of more than 10 rows without it kills you.
+
+- The four parachute parts (harness, cords, canopy, ripcord) are buried on the ground, island 2, island 5 and island 7. They look like the dirt or rock around them, apart from a faint glint every few seconds. They have to be found on the way up.
+- The first time you land on island 4 on the way down, a gust tears the canopy. You have to craft a repair kit (1 cloth + 1 rope) before it opens again.
+- Landing on the ground wins.
 
 ## Run it
 

@@ -135,5 +135,5 @@ window.playtest = (() => {
     return log;
   }
 
-  return { run, log, hold, tap, mine, walkTo, craft, climbUp };
+  return { run, log, hold, tap, mine, walkTo, craft, climbUp, harvest, gatherAround };
 })();

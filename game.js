@@ -36,12 +36,16 @@ const HELI_UP = 6;
 const HELI_DOWN = 4;
 const HELI_SIDE = 6;
 const HINT_SECONDS = 7;
+const CHUTE_FALL = 3; // rows per second under an open parachute
+const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
+const GLINT_EVERY = 3.5; // seconds between the faint glints of a buried parachute part
 
 // ---------- Cells ----------
 const C = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, BUSH: 6, VINE: 7,
   IRON: 8, CRYSTAL: 9, LADDER: 10, FIXED_LADDER: 11, BEACON: 12, PAD: 13, WIND: 14,
   CRATE_SEAT: 15, CRATE_ROTOR: 16, CRATE_ENGINE: 17, CRATE_TANK: 18,
+  BURIED_HARNESS: 19, BURIED_CORDS: 20, BURIED_CANOPY: 21, BURIED_RIPCORD: 22,
 };
 
 // hard = seconds to mine; drop = item; chance = drop probability
@@ -64,6 +68,11 @@ const CELL = {
   [C.CRATE_ROTOR]: { solid: false, hard: 0.5, drop: "rotor", crate: "🌀", color: "#a57442" },
   [C.CRATE_ENGINE]: { solid: false, hard: 0.5, drop: "engine", crate: "⚙️", color: "#a57442" },
   [C.CRATE_TANK]: { solid: false, hard: 0.5, drop: "tank", crate: "🛢️", color: "#a57442" },
+  // Parachute parts hidden in the dirt and rock; they look like the cells around them.
+  [C.BURIED_HARNESS]: { solid: true, hard: 1.1, drop: "harness", buried: true, color: "#c9a66b" },
+  [C.BURIED_CORDS]: { solid: true, hard: 1.1, drop: "cords", buried: true, color: "#c9a66b" },
+  [C.BURIED_CANOPY]: { solid: true, hard: 1.1, drop: "canopy", buried: true, color: "#c9a66b" },
+  [C.BURIED_RIPCORD]: { solid: true, hard: 1.1, drop: "ripcord", buried: true, color: "#c9a66b" },
 };
 
 // Materials live in the backpack sheet; gear (with an icon) lives in the bar.
@@ -81,6 +90,10 @@ const ITEMS = {
   rotor: { label: "Rotor", color: "#d9a441" },
   engine: { label: "Engine", color: "#d9a441" },
   tank: { label: "Fuel tank", color: "#d9a441" },
+  harness: { label: "Harness", color: "#e07a3f" },
+  cords: { label: "Cords", color: "#e6dcc8" },
+  canopy: { label: "Canopy", color: "#7ee8f0" },
+  ripcord: { label: "Ripcord", color: "#ffd56b" },
   ladder: { label: "Ladder", icon: "🪜", use: "place" },
   pad: { label: "Bounce pad", icon: "🔼", use: "place" },
   balloon: { label: "Balloon", icon: "🎈", use: "ride" },
@@ -103,6 +116,11 @@ const RECIPES = [
     hint: "Tap it in the bar to board. It rises while the burner lasts. Steer with ◀ ▶, Jump to get off." },
   { group: "gear", id: "heli", unlock: 7, name: "Helicopter", needs: { seat: 1, rotor: 1, engine: 1, tank: 1, iron: 2 }, gives: { heli: 1 },
     hint: "The four parts are in crates on the islands. Tap it in the bar to fly: ▲ up, ▼ down." },
+  { group: "down", id: "parachute", unlock: 0, gear: "parachute", name: "Parachute",
+    needs: { harness: 1, cords: 1, canopy: 1, ripcord: 1 },
+    hint: "The only way back down. Its four parts are buried in the islands: watch for a faint glint in the dirt and rock. Jump off, then press Jump again to open it." },
+  { group: "down", id: "repair", unlock: 0, name: "Repair kit", needs: { cloth: 1, rope: 1 },
+    hint: "If the parachute tears on the way down, patch it with cloth and rope made from fiber." },
   { group: "parts", id: "rope", unlock: 3, name: "Rope", needs: { fiber: 2 }, gives: { rope: 1 } },
   { group: "parts", id: "cloth", unlock: 4, name: "Cloth", needs: { fiber: 3 }, gives: { cloth: 1 } },
   { group: "parts", id: "spring", unlock: 4, name: "Spring", needs: { iron: 2 }, gives: { spring: 1 } },
@@ -185,15 +203,15 @@ function fill(x0, x1, y0, y1, c) {
 const GROUND = 225;
 // Each island's hint shows the first time you stand on it.
 const LEVELS = [
-  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "Climb the ladder. Gather wood and fiber on the way." },
+  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "Climb the ladder. Gather wood and fiber, and watch the ground for a faint glint." },
   { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood." },
   { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "No ladder from here. Craft ladders, or a rocket pack from iron and crystal." },
-  { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Too high to climb. A grappling hook could reach that edge." },
+  { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here. A grappling hook could reach that edge." },
   { name: "Island 4", cx: 17, top: 166, hw: 5, hint: "A crate with a helicopter part is here. Build a bounce pad to launch yourself up." },
   { name: "Island 5", cx: 7, top: 150, hw: 6, hint: "See the wind? Build a glider and glide into it to ride it up." },
   { name: "Island 6", cx: 6, top: 128, hw: 5, hint: "Far too high for anything you have. A hot-air balloon could make it." },
   { name: "Island 7", cx: 17, top: 102, hw: 5, hint: "The last crate is here. Put the helicopter together and fly to the summit." },
-  { name: "Summit", cx: 6, top: 70, hw: 6, hint: "Reach the beacon!" },
+  { name: "Summit", cx: 6, top: 70, hw: 6, hint: "Light the beacon!" },
 ];
 const [, L1, L2, L3, L4, L5, L6, L7, SUMMIT] = LEVELS;
 
@@ -267,19 +285,36 @@ function buildWorld() {
   buildIsland(rng, SUMMIT);
   addTree(9, SUMMIT.top, 4);
   set(3, SUMMIT.top - 1, C.BEACON);
+
+  // Parachute parts, buried where only a careful eye finds them.
+  bury(17, GROUND + 2, C.BURIED_HARNESS);
+  bury(21, L2.top + 2, C.BURIED_CORDS);
+  bury(5, L5.top + 4, C.BURIED_CANOPY);
+  bury(15, L7.top + 2, C.BURIED_RIPCORD);
+}
+
+// Hide a part in the first solid cell at or below (x, y), so it never floats in the air.
+function bury(x, y, cell) {
+  while (y < H - 1 && !isSolid(x, y)) y++;
+  set(x, y, cell);
 }
 
 // ---------- State ----------
 let state; // "ready" | "playing" | "dead" | "won"
 let player, inv, camTop, camX, elapsed, mining, particles, toasts, invDirty, selected, seenLevels, hintTimer;
+let tearDone; // the one mishap on the way down has happened
+let descending; // the beacon is lit: the way home is down, and only a parachute gets you there
 
 function reset() {
   buildWorld();
   player = {
     x: 5, y: GROUND - 1.7, w: 0.7, h: 1.7, vx: 0, vy: 0,
     onGround: false, climbing: false, face: 1,
-    gear: { jetpack: false, hook: false, glider: false },
+    gear: { jetpack: false, hook: false, glider: false, parachute: false },
     fuel: 0, thrusting: false, gliding: false, launched: false,
+    chute: false, // the parachute is open
+    torn: false, // the parachute is torn and must be repaired before it opens again
+    fallFrom: null, // the row a fall started from, to judge the landing
     hook: null, // { x, y, hanging }
     ride: null, // { type: "balloon" | "heli", fuel }
   };
@@ -293,12 +328,14 @@ function reset() {
   selected = null;
   seenLevels = new Set();
   hintTimer = 0;
+  descending = false;
+  tearDone = false;
   invDirty = true;
   state = "ready";
   closeSheet();
   showHint("");
   showOverlay("Skyclimb",
-    "Climb the floating islands. Gather what you find, put it together, and find a new way up from every island.",
+    "Climb the floating islands to the summit and light the beacon. Then find a way back down.",
     isTouch ? "Tap to start" : "Press any key or click to start");
 }
 
@@ -526,7 +563,7 @@ function updatePlayer(dt) {
   if (player.ride) updateRide(dt, input);
   else if (player.hook) updateHook(dt, input);
   else updateWalk(dt, input);
-  if (overlaps((x, y) => get(x, y) === C.BEACON)) win();
+  if (!descending && overlaps((x, y) => get(x, y) === C.BEACON)) lightBeacon();
   checkLevel();
 }
 
@@ -566,6 +603,8 @@ function updateWalk(dt, input) {
     } else if (inWind) {
       p.vy = Math.min(p.vy, 5); // the wind slows a fall, but you need wings to ride it
     }
+    if (p.gear.parachute && input.jump && airborne && p.vy > 0) p.chute = true;
+    if (p.chute) { p.vy = Math.min(p.vy, CHUTE_FALL); speed *= 0.8; }
   }
 
   // Straight up for the first part of a pad launch, so you clear the island above.
@@ -574,6 +613,7 @@ function updateWalk(dt, input) {
   moveX(p.vx * dt);
   moveY(p.vy * dt, p.climbing || input.dn);
   if (!p.onGround && p.vy === 0 && !p.climbing) p.onGround = groundBelow();
+  if (judgeFall()) return;
 
   // Walk or drop onto a pad and it throws you up.
   let padX = -1;
@@ -584,6 +624,26 @@ function updateWalk(dt, input) {
     p.onGround = false;
     spawnDebris(p.x, p.y + p.h - 1, "#ffe08a", 12);
   }
+}
+
+// On the way down a long fall without a parachute is fatal; returns true if it was.
+function judgeFall() {
+  const p = player;
+  if (p.onGround || p.climbing) {
+    const fell = p.fallFrom === null ? 0 : p.y - p.fallFrom;
+    p.fallFrom = null;
+    p.chute = false;
+    if (descending && fell > SAFE_FALL) {
+      lose("You fell too far", "Without a parachute the fall was too long.");
+      return true;
+    }
+    if (descending && p.onGround && Math.abs(p.y + p.h - GROUND) < 0.05) { win(); return true; }
+    if (descending && p.onGround && !tearDone && p.gear.parachute && Math.abs(p.y + p.h - L4.top) < 0.05) tearChute();
+    return false;
+  }
+  if (p.chute) p.fallFrom = p.y; // floating down: the fall starts over
+  else if (p.fallFrom === null && p.vy > 0) p.fallFrom = p.y;
+  return false;
 }
 
 // ---------- Grappling hook ----------
@@ -621,6 +681,7 @@ function updateHook(dt, input) {
     if (input.jump) p.vy = -JUMP * 0.7;
     return;
   }
+  p.fallFrom = null;
   if (h.hanging) { p.vx = 0; p.vy = 0; return; }
   const dx = h.x + 0.5 - (p.x + p.w / 2), dy = h.y + 0.5 - (p.y + p.h / 2);
   const d = Math.hypot(dx, dy);
@@ -735,6 +796,8 @@ function placeItem(cell) {
   if (item === "pad") placePad(cell); else placeLadder(cell);
 }
 
+// Above island 3 the wind takes ladders: each island needs a new idea from here on.
+const LADDER_CEILING = L3.top;
 const anchoredAt = (x, y) =>
   [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isSolid(x + dx, y + dy) || isLadder(x + dx, y + dy));
 
@@ -743,6 +806,7 @@ function ladderProblem(x, y) {
   if (player.ride) return "Get out first";
   if (inv.ladder <= 0) return "Craft ladders first";
   if (!isOpen(x, y)) return "Something is in the way";
+  if (y < LADDER_CEILING) return "Too windy up here. Ladders blow away";
   if (!inReach(x, y)) return "Too far away. Climb closer";
   if (!anchoredAt(x, y)) return "A ladder needs something to hold on to";
   return null;
@@ -778,8 +842,13 @@ function give(item, n, x, y) {
 const highestLevel = () => Math.max(0, ...seenLevels);
 const unlocked = (r) => highestLevel() >= r.unlock;
 
+// At the summit a storm wrecks everything that flies or catches the wind, but a parachute.
+const STORM_GEAR = new Set(["jetpack", "hook", "glider", "balloon", "heli"]);
+const grounded = (r) => descending && STORM_GEAR.has(r.id);
+
 function canCraft(r) {
-  if (!unlocked(r)) return false;
+  if (!unlocked(r) || grounded(r)) return false;
+  if (r.id === "repair" && !player.torn) return false;
   if (r.gear && player.gear[r.gear]) return false;
   return Object.entries(r.needs).every(([k, n]) => inv[k] >= n);
 }
@@ -793,6 +862,7 @@ function craft(r) {
     if (r.gear === "jetpack") player.fuel = ROCKET_FUEL;
     if (r.gear === "hook") selected = "hook";
   }
+  if (r.id === "repair") { player.torn = false; player.gear.parachute = true; }
   if (r.id === "ladder" && !selected) selected = "ladder";
   if (r.id === "pad") selected = "pad";
   toast(`${r.name} ready`, player.x, player.y - 0.5);
@@ -808,6 +878,7 @@ function checkLevel() {
     if (seenLevels.has(i) || Math.abs(feet - lv.top) > 0.05) return;
     if (mid < lv.cx - lv.hw || mid > lv.cx + lv.hw + 1) return;
     seenLevels.add(i);
+    if (descending) return; // on the way down the storm and the parachute do the talking
     const fresh = RECIPES.filter((r) => r.unlock === i && r.group === "gear").map((r) => r.name);
     showHint(fresh.length ? `${lv.hint} New recipe: ${fresh.join(", ")}.` : lv.hint);
     invDirty = true;
@@ -862,6 +933,12 @@ function targetCamX() {
 }
 
 function updateCamera(dt) {
+  if (descending) { // follow the player down, with room to see where you land
+    const want = Math.max(0, Math.min(H - VIEW_H, player.y - VIEW_H * 0.35));
+    camTop += (want - camTop) * Math.min(1, dt * 6);
+    camX += (targetCamX() - camX) * Math.min(1, dt * 8);
+    return;
+  }
   if (AUTO_RISE > 0 && elapsed > AUTO_RISE_DELAY) camTop -= AUTO_RISE * dt;
   // The view only ever moves up.
   camTop = Math.max(0, Math.min(camTop, player.y - FOLLOW_TOP));
@@ -879,13 +956,44 @@ function showOverlay(title, text, hint) {
 }
 
 function start() { state = "playing"; overlay.hidden = true; }
-function lose() {
+function lose(title = "Left behind", text = "You fell out of the view. The way up only goes up.") {
   state = "dead";
-  showOverlay("Left behind", "You fell out of the view. The way up only goes up.", isTouch ? "Tap to try again" : "Press R or click to try again");
+  showOverlay(title, text, isTouch ? "Tap to try again" : "Press R or click to try again");
 }
 function win() {
   state = "won";
-  showOverlay("You reached the summit!", `Time ${formatTime(elapsed)}.`, isTouch ? "Tap to play again" : "Press R or click to play again");
+  showOverlay("Home again!", `You climbed to the summit and floated back down. Time ${formatTime(elapsed)}.`, isTouch ? "Tap to play again" : "Press R or click to play again");
+}
+
+// Halfway down a gust snags the canopy on a branch: it has to be patched before you jump again.
+function tearChute() {
+  const p = player;
+  tearDone = true;
+  p.gear.parachute = false;
+  p.torn = true;
+  invDirty = true;
+  spawnDebris(p.x, p.y - 1, "#e6dcc8", 14);
+  toast("Your parachute tore!", p.x, p.y - 0.5);
+  showHint("A gust snagged the canopy on a branch and tore it. Gather fiber, make cloth and rope, and craft a repair kit before you jump.");
+  hintTimer = HINT_SECONDS * 2;
+}
+
+function lightBeacon() {
+  const p = player;
+  descending = true;
+  p.ride = null;
+  inv.heli = 0;
+  inv.balloon = 0;
+  p.gear.jetpack = p.gear.glider = p.gear.hook = false;
+  p.fuel = 0;
+  p.hook = null;
+  if (selected === "hook") selected = null;
+  invDirty = true;
+  const missing = RECIPES.find((r) => r.id === "parachute").needs;
+  const lacking = Object.keys(missing).filter((k) => inv[k] < 1).map((k) => ITEMS[k].label.toLowerCase());
+  showHint("The beacon is lit, and a storm rolls in. It wrecks everything that flies. Get back to the ground: only a parachute will do. "
+    + (p.gear.parachute ? "" : lacking.length ? `Still missing: ${lacking.join(", ")}.` : "Craft it in the backpack."));
+  hintTimer = HINT_SECONDS * 2;
 }
 
 const formatTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -927,7 +1035,7 @@ function buildSheet() {
     btn.addEventListener("click", () => craft(r));
     box.append(name, needs, btn);
     if (r.hint) { const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = r.hint; box.append(hint); }
-    document.getElementById(r.group === "parts" ? "recipes-parts" : "recipes-gear").append(box);
+    document.getElementById(`recipes-${r.group}`).append(box);
     recipeRows.set(r, { box, parts, btn });
   }
 }
@@ -995,7 +1103,7 @@ function renderSheet() {
     li.toggleAttribute("data-empty", !inv[k]);
     count.textContent = inv[k];
   }
-  craftBtn.toggleAttribute("data-ready", RECIPES.some((r) => r.group === "gear" && canCraft(r)));
+  craftBtn.toggleAttribute("data-ready", RECIPES.some((r) => r.group !== "parts" && canCraft(r)));
   for (const [r, { box, parts, btn }] of recipeRows) {
     box.toggleAttribute("data-locked", !unlocked(r));
     for (const [k, b] of parts) {
@@ -1006,6 +1114,8 @@ function renderSheet() {
     const owned = r.gear && player.gear[r.gear];
     btn.disabled = !canCraft(r);
     btn.textContent = !unlocked(r) ? `Unlocks on ${LEVELS[r.unlock].name.toLowerCase()}`
+      : grounded(r) ? "Wrecked by the storm"
+      : r.id === "repair" && !player.torn ? "Nothing to repair"
       : owned ? "You have it" : canCraft(r) ? "Craft" : missingText(r);
   }
 }
@@ -1101,6 +1211,7 @@ function drawCell(c, x, y, px, py, now) {
   const s = shade[y * W + x];
   const def = CELL[c];
   if (def.crate) { drawCrate(def.crate, px, py); return; }
+  if (def.buried) { drawBuried(x, y, px, py, s, now); return; }
   switch (c) {
     case C.GRASS:
     case C.DIRT:
@@ -1221,6 +1332,19 @@ function drawCell(c, x, y, px, py, now) {
   }
 }
 
+// Drawn as the dirt or rock around it, with a faint glint every few seconds.
+function drawBuried(x, y, px, py, s, now) {
+  const earthy = [[0, -1], [-1, 0], [1, 0], [0, 1]].some(([dx, dy]) => [C.GRASS, C.DIRT].includes(get(x + dx, y + dy)));
+  drawCell(earthy ? C.DIRT : C.STONE, x, y, px, py, now);
+  const t = (now / 1000 + s * GLINT_EVERY) % GLINT_EVERY;
+  if (t > 0.35) return;
+  const a = Math.sin((t / 0.35) * Math.PI) * 0.9;
+  const gx = px + 7 + s * 10, gy = py + 7 + s * 8;
+  ctx.fillStyle = `rgba(255,250,220,${a})`;
+  ctx.fillRect(gx - 1, gy - 4, 2, 8);
+  ctx.fillRect(gx - 4, gy - 1, 8, 2);
+}
+
 function drawCrate(icon, px, py) {
   ctx.fillStyle = "#a57442";
   ctx.fillRect(px + 1, py + 3, T - 2, T - 3);
@@ -1301,6 +1425,7 @@ function drawPlayer(now) {
     ctx.stroke();
   }
   if (p.ride?.type === "balloon") drawBalloon(px, py, w, h);
+  if (p.chute) drawChute(px, py, w);
   if (p.gliding) {
     ctx.fillStyle = "#e6dcc8";
     ctx.beginPath();
@@ -1333,6 +1458,22 @@ function drawPlayer(now) {
   ctx.fillStyle = "#1b1b1b"; // eye
   ctx.fillRect(p.face > 0 ? px + w - 6 : px + 3, py + 7, 3, 3);
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
+}
+
+function drawChute(px, py, w) {
+  const cx = px + w / 2, top = py - 46;
+  ctx.strokeStyle = "rgba(230,220,200,0.8)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const dx of [-30, -12, 12, 30]) { ctx.moveTo(cx, py + 8); ctx.lineTo(cx + dx, top + 12); }
+  ctx.stroke();
+  ["#e07a3f", "#f4efe2", "#7ee8f0", "#f4efe2", "#e07a3f"].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(cx, top + 12, 34, 22, 0, Math.PI + (i * Math.PI) / 5, Math.PI + ((i + 1) * Math.PI) / 5);
+    ctx.lineTo(cx, top + 12);
+    ctx.fill();
+  });
 }
 
 function drawBalloon(px, py, w, h) {
@@ -1395,6 +1536,7 @@ function drawEffects() {
 
 // A warm glow at the bottom edge when you are close to falling out of the view.
 function drawEdgeWarning(now) {
+  if (descending) return;
   const dist = camTop + VIEW_H - (player.y + player.h);
   const a = Math.max(0, Math.min(1, (6 - dist) / 6)) * (0.45 + Math.sin(now / 200) * 0.1);
   if (a <= 0) return;

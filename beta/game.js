@@ -39,6 +39,7 @@ const HINT_SECONDS = 7;
 const SWIM_FACTOR = 0.35; // you paddle at this share of walking speed
 const CURRENT = -2.2; // the lake's current pulls toward the start shore faster than you can paddle
 const BOAT_SPEED = 4;
+const BREATH = 8; // seconds you last in the water before you drown; twice as fast with your head under
 const LAKE = { x0: 6, x1: 13 }; // the lake on the ground, between the start and the materials
 const CHUTE_FALL = 3; // rows per second under an open parachute
 const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
@@ -361,6 +362,7 @@ function reset() {
     fuel: 0, thrusting: false, gliding: false, launched: false,
     chute: false, // the parachute is open
     torn: false,
+    breath: BREATH,
     hearts: MAX_HEARTS, hurtT: 0, knockT: 0, knockVx: 0, swingT: 0, swingCd: 0, // the parachute is torn and must be repaired before it opens again
     fallFrom: null, // the row a fall started from, to judge the landing
     hook: null, // { x, y, hanging }
@@ -623,7 +625,8 @@ function updatePlayer(dt) {
 
 function updateWalk(dt, input) {
   const p = player;
-  if (overlaps(isWater) && p.vy >= -3) { updateSwim(dt, input); return; } // a jump out of the water is not swimming
+  if (overlaps(isWater) && p.vy >= -3) { updateSwim(dt, input); return; }
+  p.breath = Math.min(BREATH, p.breath + dt * 4); // a jump out of the water is not swimming
   const onLadder = overlapsLadder();
   const ladderBelow = isLadder(centerCol(), Math.floor(p.y + p.h + 0.05));
   if ((onLadder && (input.up || input.dn)) || (p.onGround && input.dn && ladderBelow)) p.climbing = true;
@@ -692,6 +695,10 @@ function updateSwim(dt, input) {
   else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
   p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
   if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 0.5); }
+  const before = p.breath;
+  p.breath -= dt * (headDry ? 1 : 2);
+  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 0.5);
+  if (p.breath <= 0) { lose("You drowned", "You stayed in the water too long."); return; }
   moveX(p.vx * dt);
   moveY(p.vy * dt, true);
 }
@@ -929,6 +936,7 @@ function endRide() {
 function updateRide(dt, input) {
   const p = player, r = p.ride;
   if (r.type === "boat") {
+    p.breath = Math.min(BREATH, p.breath + dt * 4);
     const ox = rowBoat(input);
     if (ox === undefined) return;
     moveX(p.vx * dt);
@@ -1348,6 +1356,7 @@ function renderHud() {
   hudTime.textContent = formatTime(elapsed);
   let fuel = null;
   if (p.ride?.type === "boat") fuel = null;
+  else if (p.breath < BREATH) fuel = ["🫧", p.breath / BREATH];
   else if (p.ride) fuel = [p.ride.type === "balloon" ? "🔥" : "⛽", p.ride.fuel / (p.ride.type === "balloon" ? BALLOON_FUEL : HELI_FUEL)];
   else if (p.gear.jetpack) fuel = ["🚀", p.fuel / ROCKET_FUEL];
   hudFuel.hidden = !fuel;

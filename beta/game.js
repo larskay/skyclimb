@@ -226,7 +226,7 @@ function fill(x0, x1, y0, y1, c) {
 const GROUND = 225;
 // Each island's hint shows the first time you stand on it.
 const LEVELS = [
-  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "The ladder is broken, and the current is too strong to swim. Watch the ground for a faint glint." },
+  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "The ladder is broken, and the current is too strong to swim." },
   { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood. Bats live above here: a sword keeps them off." },
   { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "The fixed ladders end here." },
   { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here." },

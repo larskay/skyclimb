@@ -348,6 +348,19 @@ function updateWater(dt) {
 function flowCell(x, y) {
   const move = (nx, ny) => { set(nx, ny, C.WATER); set(x, y, C.AIR); waterMoved[ny * W + nx] = 1; };
   if (get(x, y + 1) === C.AIR && inside(x, y + 1)) { move(x, y + 1); return; }
+  // Slide along the surface to the nearest spot where it can fall, so a pool levels out
+  // instead of standing in steps.
+  const drop = (dir) => {
+    for (let nx = x + dir, k = 1; inside(nx, y) && get(nx, y) === C.AIR; nx += dir, k++)
+      if (inside(nx, y + 1) && get(nx, y + 1) === C.AIR) return k;
+    return Infinity;
+  };
+  const dl = drop(-1), dr = drop(1);
+  if (dl !== Infinity || dr !== Infinity) {
+    const dir = dl < dr || (dl === dr && Math.random() < 0.5) ? -1 : 1;
+    move(x + dir, y); // one cell per step, so it visibly runs along
+    return;
+  }
   const pressed = isWater(x, y - 1);
   for (const dir of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
     const nx = x + dir;

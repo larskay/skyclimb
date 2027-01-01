@@ -36,9 +36,12 @@ const HELI_UP = 6;
 const HELI_DOWN = 4;
 const HELI_SIDE = 6;
 const HINT_SECONDS = 7;
+const BUILD_EVERY = 0.2; // seconds between ladders while you hold on the screen
 const SWIM_FACTOR = 0.35; // you paddle at this share of walking speed
 const CURRENT = -2.2; // the lake's current pulls toward the start shore faster than you can paddle
 const BOAT_SPEED = 4;
+const WATER_TICK = 0.08; // seconds between water flow steps
+const BREATH = 8; // seconds you last in the water before you drown; twice as fast with your head under
 const LAKE = { x0: 6, x1: 13 }; // the lake on the ground, between the start and the materials
 const CHUTE_FALL = 3; // rows per second under an open parachute
 const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
@@ -324,6 +327,35 @@ function bury(x, y, cell) {
   set(x, y, cell);
 }
 
+// ---------- Flowing water ----------
+// Water falls into empty space below it, and spreads sideways when water presses on it from
+// above or it can pour over an edge. It never grows: the lake drains into the holes you dig.
+const waterMoved = new Uint8Array(W * H);
+let waterClock = 0, waterFlip = 1;
+function updateWater(dt) {
+  if ((waterClock += dt) < WATER_TICK) return;
+  waterClock = 0;
+  waterFlip = -waterFlip;
+  const y0 = Math.max(0, Math.floor(camTop) - 6), y1 = Math.min(H - 2, Math.floor(camTop + VIEW_H) + 6);
+  waterMoved.fill(0, y0 * W, (y1 + 2) * W);
+  for (let y = y1; y >= y0; y--)
+    for (let i = 0; i < W; i++) {
+      const x = waterFlip > 0 ? i : W - 1 - i;
+      if (get(x, y) !== C.WATER || waterMoved[y * W + x]) continue;
+      flowCell(x, y);
+    }
+}
+function flowCell(x, y) {
+  const move = (nx, ny) => { set(nx, ny, C.WATER); set(x, y, C.AIR); waterMoved[ny * W + nx] = 1; };
+  if (get(x, y + 1) === C.AIR && inside(x, y + 1)) { move(x, y + 1); return; }
+  const pressed = isWater(x, y - 1);
+  for (const dir of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+    const nx = x + dir;
+    if (!inside(nx, y) || get(nx, y) !== C.AIR) continue;
+    if (pressed || (get(nx, y + 1) === C.AIR && inside(nx, y + 1))) { move(nx, y); return; }
+  }
+}
+
 // ---------- Monsters ----------
 // flying ones chase you when you come close; crawlers patrol an island's top.
 const MONSTER_TYPES = {
@@ -350,6 +382,7 @@ function spawnMonsters() {
 let state; // "ready" | "playing" | "dead" | "won"
 let player, inv, camTop, camX, elapsed, mining, particles, toasts, invDirty, selected, seenLevels, hintTimer;
 let tearDone; // the one mishap on the way down has happened
+let building = null; // { last, wait }: a held press that keeps placing ladders
 let descending; // the beacon is lit: the way home is down, and only a parachute gets you there
 
 function reset() {
@@ -361,6 +394,7 @@ function reset() {
     fuel: 0, thrusting: false, gliding: false, launched: false,
     chute: false, // the parachute is open
     torn: false,
+    breath: BREATH,
     hearts: MAX_HEARTS, hurtT: 0, knockT: 0, knockVx: 0, swingT: 0, swingCd: 0, // the parachute is torn and must be repaired before it opens again
     fallFrom: null, // the row a fall started from, to judge the landing
     hook: null, // { x, y, hanging }
@@ -419,6 +453,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) relea
 
 function releaseAll() {
   keys.clear();
+  building = null;
   aim.held = false;
   aim.id = null;
   document.querySelectorAll("#touch [data-down]").forEach((b) => b.removeAttribute("data-down"));
@@ -468,7 +503,16 @@ canvas.addEventListener("pointerdown", (e) => {
   if (target) { swingAt(target); return; }
   if (selected === "hook" && e.button === 0) { fireHook(cell); return; }
   // Tap an empty cell to place; hold on a block to mine it.
-  if (e.button === 2 || (e.button === 0 && isOpen(cell.x, cell.y))) { placeItem(cell); return; }
+  if (e.button === 2 || (e.button === 0 && isOpen(cell.x, cell.y))) {
+    const item = placeItem(cell);
+    // Holding after placing a ladder keeps building: where you drag, or on up the column.
+    if (item === "ladder" && e.button === 0) {
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      aim.id = e.pointerId;
+      building = { last: get(cell.x, cell.y) === C.LADDER ? cell : null, wait: BUILD_EVERY * 2 };
+    }
+    return;
+  }
   if (e.button !== 0) return;
   if (CELL[get(cell.x, cell.y)]?.hard !== undefined && !inReach(cell.x, cell.y)) toast("Too far away. Get closer", cell.x, cell.y);
   // Capture can fail (the pointer is already gone); mining still works without it.
@@ -480,6 +524,7 @@ canvas.addEventListener("pointerdown", (e) => {
 function endAim(e) {
   if (e.pointerId !== aim.id) return;
   aim.id = null;
+  building = null;
   aim.held = false;
   if (e.pointerType !== "mouse") aim.visible = false;
 }
@@ -623,7 +668,8 @@ function updatePlayer(dt) {
 
 function updateWalk(dt, input) {
   const p = player;
-  if (overlaps(isWater) && p.vy >= -3) { updateSwim(dt, input); return; } // a jump out of the water is not swimming
+  if (overlaps(isWater) && p.vy >= -3) { updateSwim(dt, input); return; }
+  p.breath = Math.min(BREATH, p.breath + dt * 4); // a jump out of the water is not swimming
   const onLadder = overlapsLadder();
   const ladderBelow = isLadder(centerCol(), Math.floor(p.y + p.h + 0.05));
   if ((onLadder && (input.up || input.dn)) || (p.onGround && input.dn && ladderBelow)) p.climbing = true;
@@ -692,6 +738,10 @@ function updateSwim(dt, input) {
   else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
   p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
   if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 0.5); }
+  const before = p.breath;
+  p.breath -= dt * (headDry ? 1 : 2);
+  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 0.5);
+  if (p.breath <= 0) { lose("You drowned", "You stayed in the water too long."); return; }
   moveX(p.vx * dt);
   moveY(p.vy * dt, true);
 }
@@ -929,6 +979,7 @@ function endRide() {
 function updateRide(dt, input) {
   const p = player, r = p.ride;
   if (r.type === "boat") {
+    p.breath = Math.min(BREATH, p.breath + dt * 4);
     const ox = rowBoat(input);
     if (ox === undefined) return;
     moveX(p.vx * dt);
@@ -1001,6 +1052,18 @@ function breakCell(x, y) {
 function placeItem(cell) {
   const item = ITEMS[selected]?.use === "place" ? selected : inv.ladder > 0 ? "ladder" : inv.pad > 0 ? "pad" : "ladder";
   if (item === "pad") placePad(cell); else placeLadder(cell);
+  return item;
+}
+
+function updateBuilding(dt) {
+  if (!building || (building.wait -= dt) > 0) return;
+  building.wait = BUILD_EVERY;
+  const aimed = aimCell();
+  const up = building.last && { x: building.last.x, y: building.last.y - 1 };
+  const spot = [aimed, up].find((c) => c && !ladderProblem(c.x, c.y));
+  if (!spot) return; // quietly wait: climb closer, or drag to a new spot
+  placeLadder(spot, true);
+  building.last = spot;
 }
 
 // Above island 3 the wind takes ladders: each island needs a new idea from here on.
@@ -1021,10 +1084,10 @@ function ladderProblem(x, y) {
   return null;
 }
 
-function placeLadder({ x, y }) {
+function placeLadder({ x, y }, quiet = false) {
   if (state !== "playing") return;
   const problem = ladderProblem(x, y);
-  if (problem) { toast(problem, x, y); return; }
+  if (problem) { if (!quiet) toast(problem, x, y); return; }
   set(x, y, C.LADDER);
   inv.ladder--;
   invDirty = true;
@@ -1242,12 +1305,30 @@ function buildSheet() {
       return [k, b];
     });
     const btn = document.createElement("button");
-    btn.addEventListener("click", () => craft(r));
+    holdToRepeat(btn, () => craft(r));
     box.append(name, needs, btn);
     if (r.hint) { const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = r.hint; box.append(hint); }
     document.getElementById(`recipes-${r.group}`).append(box);
     recipeRows.set(r, { box, parts, btn });
   }
+}
+
+const REPEAT_DELAY = 400; // ms a press is held before it starts repeating
+const REPEAT_EVERY = 160;
+
+// Press to run once; hold to keep running. Keyboard and script clicks (detail 0) run once.
+function holdToRepeat(btn, run) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const tick = () => { if (btn.disabled) { stop(); return; } run(); timer = setTimeout(tick, REPEAT_EVERY); };
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || btn.disabled) return;
+    e.preventDefault();
+    run();
+    timer = setTimeout(tick, REPEAT_DELAY);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, stop);
+  btn.addEventListener("click", (e) => { if (e.detail === 0) run(); });
 }
 
 function missingText(r) {
@@ -1348,6 +1429,7 @@ function renderHud() {
   hudTime.textContent = formatTime(elapsed);
   let fuel = null;
   if (p.ride?.type === "boat") fuel = null;
+  else if (p.breath < BREATH) fuel = ["🫧", p.breath / BREATH];
   else if (p.ride) fuel = [p.ride.type === "balloon" ? "🔥" : "⛽", p.ride.fuel / (p.ride.type === "balloon" ? BALLOON_FUEL : HELI_FUEL)];
   else if (p.gear.jetpack) fuel = ["🚀", p.fuel / ROCKET_FUEL];
   hudFuel.hidden = !fuel;
@@ -1947,6 +2029,8 @@ function frame(now) {
     updatePlayer(dt);
     if (state === "playing") updateMonsters(dt);
     updateMining(dt);
+    updateBuilding(dt);
+    updateWater(dt);
     if (state === "playing") updateCamera(dt);
   }
   updateEffects(dt);

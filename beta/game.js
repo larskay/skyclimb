@@ -16,7 +16,8 @@ const MAX_FALL = 18;
 const JUMP = 11.5;
 const SPEED = 5.5;
 const CLIMB = 4.5;
-const REACH = 4.5;
+const REACH = 4.5; // placing ladders and pads
+const MINE_REACH = 2.2; // mining: the cells right around you, two up and one down
 const STEP = 0.45; // longest move per collision check, so fast moves can't pass through a cell
 
 const ROCKET_FUEL = 3; // seconds of thrust in the rocket pack's one tank
@@ -198,12 +199,38 @@ function buildIsland(rng, { cx, top, hw }) {
   }
 }
 
-function addOre(rng, { cx, top, hw }, cell, count, fromRow, toRow) {
+// Loot (ore and parachute parts) lands somewhere new every game; the islands keep their shape.
+let loot = Math.random;
+const pickFrom = (spots) => spots.splice(Math.floor(loot() * spots.length), 1)[0];
+
+function cellsIn(x0, x1, y0, y1, ok) {
   const spots = [];
-  for (let y = top + fromRow; y <= top + toRow; y++)
-    for (let x = cx - hw; x <= cx + hw; x++) if (get(x, y) === C.STONE) spots.push([x, y]);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ok(get(x, y))) spots.push([x, y]);
+  return spots;
+}
+
+function addOre(rng, { cx, top, hw }, cell, count, fromRow, toRow) {
+  const spots = cellsIn(cx - hw, cx + hw, top + fromRow, top + toRow, (c) => c === C.STONE);
   for (let i = 0; i < count && spots.length; i++) {
-    const [x, y] = spots.splice(Math.floor(rng() * spots.length), 1)[0];
+    rng(); // still drawn from the terrain sequence, so the islands after this one keep their shape
+    const [x, y] = pickFrom(spots);
+    set(x, y, cell);
+  }
+}
+
+// One parachute part per stretch of the climb, in a random dirt or rock cell of a random island there.
+const PART_ZONES = [
+  [C.BURIED_HARNESS, () => [LEVELS[0]]],
+  [C.BURIED_CORDS, () => [L1, L2, L3]],
+  [C.BURIED_CANOPY, () => [L4, L5, L6]],
+  [C.BURIED_RIPCORD, () => [L7, SUMMIT]],
+];
+const PART_DEPTH = 6; // rows under the grass a part may lie: deep enough to hide, shallow enough to dig
+function hideParts() {
+  for (const [cell, zone] of PART_ZONES) {
+    const spots = zone().flatMap(({ cx, top, hw }) =>
+      cellsIn(cx - hw, cx + hw, top + 1, top + PART_DEPTH, (c) => c === C.DIRT || c === C.STONE));
+    const [x, y] = pickFrom(spots);
     set(x, y, cell);
   }
 }
@@ -241,13 +268,16 @@ const [, L1, L2, L3, L4, L5, L6, L7, SUMMIT] = LEVELS;
 function buildWorld() {
   world.fill(C.AIR);
   const rng = mulberry32(1337);
+  loot = mulberry32((Math.random() * 2 ** 32) >>> 0);
   for (let i = 0; i < shade.length; i++) shade[i] = rng();
 
   for (let x = 0; x < W; x++) {
     set(x, GROUND, C.GRASS);
     for (let y = GROUND + 1; y < H; y++) set(x, y, y < GROUND + 3 ? C.DIRT : C.STONE);
   }
-  set(20, H - 1, C.IRON);
+  // Iron on the far shore, in the rock under it.
+  const [ix, iy] = pickFrom(cellsIn(LAKE.x1 + 2, W - 1, GROUND + 3, H - 1, (c) => c === C.STONE));
+  set(ix, iy, C.IRON);
   // The start shore has just enough for a boat; the materials for the ladder are across the lake.
   fill(LAKE.x0, LAKE.x1, GROUND, GROUND + 1, C.WATER);
   addTree(4, GROUND, 3);
@@ -315,16 +345,7 @@ function buildWorld() {
   set(3, SUMMIT.top - 1, C.BEACON);
 
   // Parachute parts, buried where only a careful eye finds them.
-  bury(17, GROUND + 2, C.BURIED_HARNESS);
-  bury(21, L2.top + 2, C.BURIED_CORDS);
-  bury(5, L5.top + 4, C.BURIED_CANOPY);
-  bury(15, L7.top + 2, C.BURIED_RIPCORD);
-}
-
-// Hide a part in the first solid cell at or below (x, y), so it never floats in the air.
-function bury(x, y, cell) {
-  while (y < H - 1 && !isSolid(x, y)) y++;
-  set(x, y, cell);
+  hideParts();
 }
 
 // ---------- Flowing water ----------
@@ -527,7 +548,7 @@ canvas.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button !== 0) return;
-  if (CELL[get(cell.x, cell.y)]?.hard !== undefined && !inReach(cell.x, cell.y)) toast("Too far away. Get closer", cell.x, cell.y);
+  if (CELL[get(cell.x, cell.y)]?.hard !== undefined && !inReach(cell.x, cell.y, MINE_REACH)) toast("Too far away. Get closer", cell.x, cell.y);
   // Capture can fail (the pointer is already gone); mining still works without it.
   try { canvas.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   aim.id = e.pointerId;
@@ -1055,14 +1076,14 @@ function aimCell() {
   return { x: Math.floor(aim.x / T + camX), y: Math.floor(aim.y / T + camTop) };
 }
 
-function inReach(x, y) {
+function inReach(x, y, reach = REACH) {
   const px = player.x + player.w / 2, py = player.y + player.h * 0.35;
-  return Math.hypot(x + 0.5 - px, y + 0.5 - py) <= REACH;
+  return Math.hypot(x + 0.5 - px, y + 0.5 - py) <= reach;
 }
 
 function canMine(x, y) {
   const def = CELL[get(x, y)];
-  return def && def.hard !== undefined && inReach(x, y);
+  return def && def.hard !== undefined && inReach(x, y, MINE_REACH);
 }
 
 function updateMining(dt) {
@@ -1086,6 +1107,28 @@ function breakCell(x, y) {
   // Things standing on the cell lose their footing.
   const above = get(x, y - 1);
   if (above === C.BUSH || CELL[above]?.crate) breakCell(x, y - 1);
+  if (def === CELL[C.WOOD] && above === C.WOOD) fellTree(x, y - 1);
+}
+
+// Cutting a trunk brings the tree down: the wood above drops, and the leaves no other trunk
+// holds fall with it. Mining only reaches the cells around you, so the top would be lost otherwise.
+const CANOPY = 2; // how far leaves spread from a trunk (addTree)
+function fellTree(x, y) {
+  let top = y;
+  for (; get(x, top) === C.WOOD; top--) {
+    set(x, top, C.AIR);
+    spawnDebris(x, top, CELL[C.WOOD].color, 6);
+    give("wood", 1, x, top);
+  }
+  top++;
+  for (let yy = top - CANOPY; yy <= top + CANOPY + 1; yy++)
+    for (let xx = x - CANOPY; xx <= x + CANOPY; xx++)
+      if (get(xx, yy) === C.LEAVES && !nearTrunk(xx, yy)) breakCell(xx, yy);
+}
+function nearTrunk(x, y) {
+  for (let dy = -CANOPY; dy <= CANOPY; dy++)
+    for (let dx = -CANOPY; dx <= CANOPY; dx++) if (get(x + dx, y + dy) === C.WOOD) return true;
+  return false;
 }
 
 function placeItem(cell) {
@@ -1813,7 +1856,7 @@ function drawTarget() {
     drawCell(C.LADDER, x, y, px, py, 0);
     ctx.globalAlpha = 1;
   }
-  const active = selected === "hook" ? isSolid(x, y) : inReach(x, y) && (canMine(x, y) || isOpen(x, y));
+  const active = selected === "hook" ? isSolid(x, y) : (canMine(x, y) || (inReach(x, y) && isOpen(x, y)));
   ctx.strokeStyle = active ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.2)";
   ctx.lineWidth = 2;
   ctx.strokeRect(px + 1, py + 1, T - 2, T - 2);

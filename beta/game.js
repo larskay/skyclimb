@@ -1431,46 +1431,25 @@ function drawCell(c, x, y, px, py, now) {
   switch (c) {
     case C.GRASS:
     case C.DIRT:
-      ctx.fillStyle = CELL[C.DIRT].color;
-      ctx.fillRect(px, py, T, T);
-      ctx.fillStyle = "rgba(0,0,0,0.15)";
-      ctx.fillRect(px + 4 + s * 12, py + 8 + s * 8, 3, 3);
-      if (c === C.GRASS) {
-        ctx.fillStyle = "#5cae4a";
-        ctx.fillRect(px, py, T, 6);
-        ctx.fillStyle = "#79c860";
-        ctx.fillRect(px, py, T, 2);
-        if (!isSolid(x, y - 1)) for (let i = 0; i < 4; i++) ctx.fillRect(px + 2 + i * 6 + s * 3, py - 3, 2, 3);
-      }
-      break;
     case C.STONE:
-      drawStoneBase(px, py, s);
-      break;
     case C.IRON:
-      drawStoneBase(px, py, s);
-      ctx.fillStyle = "#c98a4b";
-      ctx.fillRect(px + 5, py + 6, 4, 4); ctx.fillRect(px + 14, py + 12, 5, 4); ctx.fillRect(px + 8, py + 17, 3, 3);
-      break;
-    case C.CRYSTAL: {
-      drawStoneBase(px, py, s);
-      const glow = 0.6 + Math.sin(now / 400 + s * 6) * 0.2;
-      ctx.fillStyle = `rgba(126,232,240,${glow})`;
+    case C.CRYSTAL:
+      drawTerrain(c, x, y, px, py, s, now);
+      return;
+    case C.WOOD: {
+      const top = get(x, y - 1) !== C.WOOD, foot = isSolid(x, y + 1);
+      ctx.fillStyle = "#8a5a2e";
       ctx.beginPath();
-      ctx.moveTo(px + 12, py + 3); ctx.lineTo(px + 19, py + 12); ctx.lineTo(px + 12, py + 21); ctx.lineTo(px + 5, py + 12);
+      ctx.roundRect(px + 5, py, T - 10, T, [top ? 5 : 0, top ? 5 : 0, 0, 0]);
+      if (foot) ctx.roundRect(px + 2, py + T - 6, T - 4, 6, [4, 4, 0, 0]); // roots
       ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fillRect(px + 7, py, 2, T);
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.beginPath(); ctx.roundRect(px + 13, py + 3 + s * 6, 2, 9, 1); ctx.fill();
       break;
     }
-    case C.WOOD:
-      ctx.fillStyle = CELL[C.WOOD].color;
-      ctx.fillRect(px + 3, py, T - 6, T);
-      ctx.fillStyle = "rgba(0,0,0,0.2)";
-      ctx.fillRect(px + 8, py, 2, T); ctx.fillRect(px + 15, py + 4, 2, T - 8);
-      break;
-    case C.LEAVES:
-      ctx.fillStyle = "#3f8f3a";
-      ctx.fillRect(px, py, T, T);
-      ctx.fillStyle = "#56a84a";
-      ctx.fillRect(px + 3 + s * 8, py + 4, 5, 5); ctx.fillRect(px + 13, py + 12 + s * 6, 6, 5);
+    case C.LEAVES: // drawn after everything else, in front of the trunks
       break;
     case C.BUSH:
       ctx.fillStyle = "#5fb04f";
@@ -1497,8 +1476,12 @@ function drawCell(c, x, y, px, py, now) {
     case C.LADDER:
     case C.FIXED_LADDER:
       ctx.fillStyle = def.color;
-      ctx.fillRect(px + 4, py, 3, T); ctx.fillRect(px + T - 7, py, 3, T);
-      for (let r = 3; r < T; r += 8) ctx.fillRect(px + 4, py + r, T - 8, 3);
+      ctx.beginPath();
+      ctx.roundRect(px + 4, py, 3.5, T, 2); ctx.roundRect(px + T - 7.5, py, 3.5, T, 2);
+      for (let r = 4; r < T; r += 8) ctx.roundRect(px + 5, py + r, T - 10, 3, 1.5);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(px + 4.5, py, 1, T); ctx.fillRect(px + T - 7, py, 1, T);
       break;
     case C.PAD:
       ctx.fillStyle = "#59606e";
@@ -1540,12 +1523,94 @@ function drawCell(c, x, y, px, py, now) {
       break;
     }
   }
-  if (def.solid) {
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
-    if (!isSolid(x, y + 1)) ctx.fillRect(px, py + T - 3, T, 3);
-    if (!isSolid(x - 1, y)) ctx.fillRect(px, py, 2, T);
-    if (!isSolid(x + 1, y)) ctx.fillRect(px + T - 2, py, 2, T);
+}
+
+const ROUND = 9; // corner radius where terrain meets open air on two sides
+
+// Solid ground: rounded where it is exposed, with soft light from above and pebbles inside.
+function drawTerrain(c, x, y, px, py, s, now) {
+  const open = (dx, dy) => !isSolid(x + dx, y + dy);
+  const up = open(0, -1), dn = open(0, 1), lf = open(-1, 0), rt = open(1, 0);
+  const rad = [up && lf ? ROUND : 0, up && rt ? ROUND : 0, dn && rt ? ROUND : 0, dn && lf ? ROUND : 0];
+  const stony = c === C.STONE || c === C.IRON || c === C.CRYSTAL;
+  ctx.save();
+  // Half a pixel of overlap toward solid neighbours hides the seams between cells.
+  const x0 = px - (lf ? 0 : 0.5), y0 = py - (up ? 0 : 0.5), x1 = px + T + (rt ? 0 : 0.5), y1 = py + T + (dn ? 0 : 0.5);
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, x1 - x0, y1 - y0, rad);
+  ctx.clip();
+  ctx.fillStyle = stony ? "#6f7890" : "#80573a";
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  // pebbles
+  ctx.fillStyle = stony ? "rgba(0,0,0,0.16)" : "rgba(0,0,0,0.14)";
+  ctx.beginPath();
+  ctx.ellipse(px + 6 + s * 10, py + 9 + s * 6, stony ? 4 : 2.5, stony ? 2.5 : 2, 0, 0, Math.PI * 2);
+  ctx.ellipse(px + 17 - s * 6, py + 17, stony ? 3 : 2, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.beginPath(); ctx.ellipse(px + 15 - s * 8, py + 6 + s * 4, 2.5, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+  if (c === C.IRON) {
+    for (const [ox, oy, r] of [[7, 8, 3], [16, 13, 3.5], [10, 18, 2.5]]) {
+      ctx.fillStyle = "#c98a4b";
+      ctx.beginPath(); ctx.arc(px + ox, py + oy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f0c08a";
+      ctx.beginPath(); ctx.arc(px + ox - 1, py + oy - 1, r * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
   }
+  if (c === C.CRYSTAL) {
+    const glow = 0.6 + Math.sin(now / 400 + s * 6) * 0.2;
+    ctx.fillStyle = `rgba(126,232,240,${glow})`;
+    ctx.beginPath();
+    ctx.moveTo(px + 12, py + 3); ctx.lineTo(px + 19, py + 12); ctx.lineTo(px + 12, py + 21); ctx.lineTo(px + 5, py + 12);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.beginPath(); ctx.moveTo(px + 12, py + 5); ctx.lineTo(px + 15, py + 11); ctx.lineTo(px + 12, py + 11); ctx.closePath(); ctx.fill();
+  }
+  if (c === C.GRASS) { // a soft green cap with a wavy lower edge
+    ctx.fillStyle = "#5cae4a";
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + T, py);
+    ctx.lineTo(px + T, py + 6);
+    for (let i = 3; i >= 0; i--) ctx.arc(px + i * 6 + 3, py + 6, 3, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#86d06a";
+    ctx.fillRect(px, py, T, 2.5);
+  }
+  // soft light from above and shade below
+  if (up && c !== C.GRASS) { ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(px, py, T, 3); }
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  if (dn) ctx.fillRect(px, py + T - 5, T, 5);
+  ctx.fillStyle = "rgba(0,0,0,0.1)";
+  if (lf) ctx.fillRect(px, py, 3, T);
+  if (rt) ctx.fillRect(px + T - 3, py, 3, T);
+  ctx.restore();
+  if (c === C.GRASS && up) { // tufts
+    ctx.fillStyle = "#79c860";
+    for (let i = 0; i < 3; i++) {
+      const tx = px + 4 + i * 8 + s * 3;
+      ctx.beginPath(); ctx.ellipse(tx, py, 2, 3.5, 0, Math.PI, 0); ctx.fill();
+    }
+  }
+}
+
+// Leaves are drawn as overlapping round clumps: a dark pass for all of them, then light tops.
+function drawLeaf(x, y, px, py, s, now, pass) {
+  const sway = Math.sin(now / 1200 + x * 0.7) * 1.2;
+  // Each clump sits a little off-centre and varies in size, so a canopy reads as one bushy mass.
+  const s2 = shade[((y * 7 + x * 13) % H) * W + ((x * 5 + y) % W)];
+  const cx = px + T / 2 + sway + (s - 0.5) * 7, cy = py + T / 2 + (s2 - 0.5) * 6;
+  if (pass === 0) {
+    ctx.fillStyle = s2 > 0.5 ? "#3a8636" : "#367f33";
+    ctx.beginPath(); ctx.arc(cx, cy, T * (0.6 + s2 * 0.18), 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  if (get(x, y - 1) === C.LEAVES) return;
+  ctx.fillStyle = "#58ad4b";
+  ctx.beginPath(); ctx.arc(cx - 2 + s * 3, cy - 4, T * 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.beginPath(); ctx.arc(cx - 4 + s * 3, cy - 7, T * 0.16, 0, Math.PI * 2); ctx.fill();
 }
 
 // Drawn as the dirt or rock around it, with a faint glint every few seconds.
@@ -1563,10 +1628,10 @@ function drawBuried(x, y, px, py, s, now) {
 
 function drawCrate(icon, px, py) {
   ctx.fillStyle = "#a57442";
-  ctx.fillRect(px + 1, py + 3, T - 2, T - 3);
+  ctx.beginPath(); ctx.roundRect(px + 1, py + 3, T - 2, T - 3, 4); ctx.fill();
   ctx.strokeStyle = "#6e4a26";
   ctx.lineWidth = 2;
-  ctx.strokeRect(px + 2, py + 4, T - 4, T - 5);
+  ctx.beginPath(); ctx.roundRect(px + 2.5, py + 4.5, T - 5, T - 6, 3); ctx.stroke();
   ctx.font = "14px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1584,6 +1649,10 @@ function drawWorld(now) {
       const c = get(x, y);
       if (c !== C.AIR) drawCell(c, x, y, x * T, Math.round(y * T - off), now);
     }
+  for (const pass of [0, 1])
+    for (let y = r0; y <= r1; y++)
+      for (let x = c0; x <= c1; x++)
+        if (get(x, y) === C.LEAVES) drawLeaf(x, y, x * T, Math.round(y * T - off), shade[y * W + x], now, pass);
   // Mist beyond the edges of the world on wide screens.
   ctx.fillStyle = "rgba(15,23,36,0.55)";
   if (camX < 0) ctx.fillRect(camX * T, 0, -camX * T, VH_PX);
@@ -1663,17 +1732,19 @@ function drawPlayer(now) {
     ctx.fillRect(bx + 1, py + h * 0.62, 6, 4);
   }
   const walk = p.onGround && p.vx ? Math.sin(now / 80) * 3 : 0;
-  ctx.fillStyle = "#2f3e66"; // legs
-  ctx.fillRect(px + 2, py + h * 0.62, w / 2 - 3, h * 0.38 + walk * 0.3);
-  ctx.fillRect(px + w / 2 + 1, py + h * 0.62, w / 2 - 3, h * 0.38 - walk * 0.3);
-  ctx.fillStyle = "#e07a3f"; // shirt
-  ctx.fillRect(px, py + h * 0.3, w, h * 0.34);
-  ctx.fillStyle = "#f1c9a0"; // head
-  ctx.fillRect(px + 1, py, w - 2, h * 0.3);
-  ctx.fillStyle = "#4a2f1f"; // hair
-  ctx.fillRect(px + 1, py, w - 2, 4);
+  const rr = (x, y, ww, hh, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, y, ww, hh, r); ctx.fill(); };
+  ctx.fillStyle = "rgba(0,0,0,0.18)"; // shadow at the feet
+  if (p.onGround) { ctx.beginPath(); ctx.ellipse(px + w / 2, py + h, w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
+  rr(px + 2, py + h * 0.6, w / 2 - 2.5, h * 0.4 + walk * 0.3, 3, "#2f3e66"); // legs
+  rr(px + w / 2 + 0.5, py + h * 0.6, w / 2 - 2.5, h * 0.4 - walk * 0.3, 3, "#2f3e66");
+  rr(px - 0.5, py + h * 0.3, w + 1, h * 0.36, 5, "#e07a3f"); // shirt
+  rr(px + 1, py + h * 0.3, w - 2, 3, 1.5, "rgba(255,255,255,0.18)");
+  rr(px, py - 1, w, h * 0.33, 6, "#f1c9a0"); // head
+  rr(px, py - 2, w, 6, [6, 6, 2, 2], "#4a2f1f"); // hair
   ctx.fillStyle = "#1b1b1b"; // eye
-  ctx.fillRect(p.face > 0 ? px + w - 6 : px + 3, py + 7, 3, 3);
+  ctx.beginPath(); ctx.arc(p.face > 0 ? px + w - 5 : px + 5, py + 8, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(230,120,110,0.45)"; // cheek
+  ctx.beginPath(); ctx.arc(p.face > 0 ? px + w - 8 : px + 8, py + 11, 1.8, 0, Math.PI * 2); ctx.fill();
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
   if (p.ride?.type === "boat") drawBoat(px, py, w, h);
   drawSword(px, py, w, h);
@@ -1750,13 +1821,16 @@ function drawSword(px, py, w, h) {
 function drawWater(now) {
   const off = camTop * T;
   const r0 = Math.max(0, Math.floor(camTop) - 1), r1 = Math.min(H - 1, Math.floor(camTop + VIEW_H) + 1);
+  // One path for all the water, filled once: cell by cell, the see-through edges left seams.
+  ctx.beginPath();
+  for (let y = r0; y <= r1; y++)
+    for (let x = 0; x < W; x++) if (isWater(x, y)) ctx.rect(x * T, Math.round(y * T - off), T, T);
+  ctx.fillStyle = "rgba(48,120,190,0.62)";
+  ctx.fill();
   for (let y = r0; y <= r1; y++)
     for (let x = 0; x < W; x++) {
-      if (!isWater(x, y)) continue;
+      if (!isWater(x, y) || isWater(x, y - 1)) continue;
       const px = x * T, py = Math.round(y * T - off);
-      ctx.fillStyle = "rgba(48,120,190,0.62)";
-      ctx.fillRect(px, py, T, T);
-      if (isWater(x, y - 1)) continue;
       ctx.fillStyle = "rgba(190,230,255,0.7)"; // the surface, drifting with the current
       const o = (now / 60 + x * 7) % T;
       ctx.fillRect(px, py, T, 2);

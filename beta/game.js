@@ -750,10 +750,10 @@ function updateSwim(dt, input) {
   else if (input.jumpHeld || input.up) p.vy = headDry ? 0 : Math.max(-3, p.vy - 25 * dt); // float with the head out, never above the water
   else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
   p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
-  if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 0.5); }
+  if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 2); }
   const before = p.breath;
   p.breath -= dt * (headDry ? 1 : 2);
-  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 0.5);
+  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 2);
   if (p.breath <= 0) { lose("You drowned", "You stayed in the water too long."); return; }
   moveX(p.vx * dt);
   moveY(p.vy * dt, true);
@@ -1843,6 +1843,30 @@ function drawPlayer(now) {
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
   if (p.ride?.type === "boat") drawBoat(px, py, w, h);
   drawSword(px, py, w, h);
+  drawAir(px, py, w, now);
+}
+
+// Air bubbles over the head while you are short of breath: one per second left, popping as it runs out.
+function drawAir(px, py, w, now) {
+  const p = player;
+  if (p.breath >= BREATH) return;
+  const n = Math.ceil(BREATH), left = Math.max(0, p.breath);
+  const R = 6, gap = 14, x0 = px + w / 2 - ((n - 1) * gap) / 2, y = py - 20;
+  const warn = left <= 3 && Math.floor(now / 180) % 2;
+  ctx.fillStyle = "rgba(10,20,40,0.6)"; // a dark pill so the bubbles stand out on sky and water
+  ctx.beginPath(); ctx.roundRect(x0 - R - 5, y - R - 4, (n - 1) * gap + 2 * R + 10, 2 * R + 8, R + 4); ctx.fill();
+  for (let i = 0; i < n; i++) {
+    const fill = Math.min(1, Math.max(0, left - i)); // the bubble being used shrinks
+    const bx = x0 + i * gap;
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(bx, y, R, 0, Math.PI * 2); ctx.stroke();
+    if (fill <= 0) continue;
+    ctx.fillStyle = warn ? "#ff7a6e" : "#9fdcff";
+    ctx.beginPath(); ctx.arc(bx, y, R * fill, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath(); ctx.arc(bx - R * 0.35, y - R * 0.35, R * 0.28 * fill, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawMonsters(now) {

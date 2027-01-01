@@ -597,6 +597,39 @@ const sheet = document.getElementById("sheet");
 function toggleSheet() { sheet.hidden = !sheet.hidden; if (!sheet.hidden) invDirty = true; }
 function closeSheet() { sheet.hidden = true; }
 
+// Pull the backpack down to close it, as on phones. Only from the top of its list, so a pull
+// while the list is scrolled down scrolls it back up instead.
+const SWIPE_START = 10; // px before a pull counts, so a tap on a button stays a tap
+const SWIPE_CLOSE = 80; // px of pull that closes it
+const SWIPE_FLICK = 0.6; // px per ms: a quick flick closes it with less pull
+let swipe = null;
+sheet.addEventListener("touchstart", (e) => {
+  if (e.touches.length !== 1) { swipe = null; return; }
+  swipe = { y0: e.touches[0].clientY, t0: performance.now(), dy: 0, dragging: false, fromTop: sheet.scrollTop <= 0 };
+}, { passive: true });
+sheet.addEventListener("touchmove", (e) => {
+  if (!swipe) return;
+  const dy = e.touches[0].clientY - swipe.y0;
+  if (!swipe.dragging) {
+    if (!swipe.fromTop || sheet.scrollTop > 0 || dy < SWIPE_START) return;
+    swipe.dragging = true;
+    sheet.toggleAttribute("data-dragging", true);
+  }
+  e.preventDefault();
+  swipe.dy = Math.max(0, dy - SWIPE_START);
+  sheet.style.transform = `translateY(${swipe.dy}px)`;
+}, { passive: false });
+function endSwipe() {
+  const s = swipe;
+  swipe = null;
+  if (!s?.dragging) return;
+  sheet.toggleAttribute("data-dragging", false);
+  sheet.style.transform = "";
+  if (s.dy > SWIPE_CLOSE || s.dy / (performance.now() - s.t0) > SWIPE_FLICK) closeSheet();
+}
+sheet.addEventListener("touchend", endSwipe);
+sheet.addEventListener("touchcancel", endSwipe);
+
 const down = (...codes) => codes.some((c) => keys.has(c));
 const hit = (...codes) => codes.some((c) => pressed.has(c));
 

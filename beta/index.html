@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Skyclimb</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0f1724" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <span id="hud-hearts" aria-label="Hearts"></span>
+      <span id="hud-height">0 m</span>
+      <span id="hud-time">0:00</span>
+      <span id="hud-fuel" hidden><b id="hud-fuel-icon"></b><i><i id="hud-fuel-bar"></i></i></span>
+      <button id="btn-restart" aria-label="Restart">↻</button>
+    </div>
+    <div id="hint" hidden></div>
+
+    <div id="touch" hidden>
+      <div class="pad">
+        <button data-key="KeyA" aria-label="Left">◀</button>
+        <button data-key="KeyD" aria-label="Right">▶</button>
+      </div>
+      <div class="pad">
+        <div class="stack">
+          <button data-key="KeyW" aria-label="Up">▲</button>
+          <button data-key="KeyS" aria-label="Down">▼</button>
+        </div>
+        <div class="stack">
+          <button data-key="KeyF" id="btn-hit" aria-label="Swing the sword" hidden>⚔</button>
+          <button data-key="Space" class="jump" aria-label="Jump">Jump</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bar">
+      <div id="gear"><span id="gear-empty">Hold on a block to mine it</span></div>
+      <button id="btn-craft">Craft</button>
+    </div>
+
+    <div id="sheet" hidden>
+      <div class="sheet-head">
+        <h2>Backpack</h2>
+        <button id="btn-close" aria-label="Close">✕</button>
+      </div>
+      <ul id="mats"></ul>
+      <h3>Ways up</h3>
+      <div id="recipes-gear"></div>
+      <h3>Way down</h3>
+      <div id="recipes-down"></div>
+      <h3>Parts</h3>
+      <div id="recipes-parts"></div>
+      <p class="help" id="help-touch">Hold on a block to mine it. Tap an empty cell to place the selected ladder or pad. Tap gear in the bar to select or use it.</p>
+      <p class="help" id="help-keys">A/D move · Space jump · W/S climb · hold left click to mine · click an empty cell to place · 1–5 pick gear · X get out · C backpack · R restart</p>
+    </div>
+
+    <div id="overlay">
+      <h1 id="overlay-title">Skyclimb</h1>
+      <p id="overlay-text"></p>
+      <p class="small" id="overlay-hint"></p>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

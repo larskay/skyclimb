@@ -102,16 +102,46 @@ window.playtest = (() => {
     }, 90);
   }
 
+  // Launch the boat from the shore at column x and row toward dir until it reaches the other bank, then step out.
+  async function rowAcross(x, dir) {
+    await walkTo(x);
+    slotEls.get("boat")?.click();
+    await wait(150);
+    if (player.ride?.type !== "boat") return;
+    key("keydown", dir);
+    const t0 = performance.now();
+    let lastX = -1;
+    while (performance.now() - t0 < 8000) { await wait(200); if (Math.abs(player.x - lastX) < 0.01) break; lastX = player.x; }
+    key("keydown", "Space"); await wait(60); key("keyup", "Space");
+    await wait(500);
+    key("keyup", dir);
+    await wait(200);
+  }
+
   async function run() {
     log.length = 0;
     if (state !== "playing") { key("keydown", "Enter"); key("keyup", "Enter"); await wait(300); }
     note("start", feet(), bag());
 
-    await gatherAround([4, 8, 11, 19, 22]);
-    note("ground gathered", bag());
+    await gatherAround([2, 4]);
+    note("start shore gathered", bag(), "boat", await craft("boat"));
+    await rowAcross(5, "KeyD");
+    note("across the lake?", "x", player.x.toFixed(2), "ride", player.ride?.type ?? "none");
+    await gatherAround([15, 17, 19, 21, 23]);
+    note("far shore gathered", bag(), "ladder crafts", await craft("ladder", 2));
+    await rowAcross(14, "KeyA");
+    note("back?", "x", player.x.toFixed(2));
 
-    await walkTo(15); await climbUp();
-    await hold("KeyA", 300);
+    // Fill the broken ladder's missing bottom rungs at column 1, climbing as they go in.
+    await walkTo(1);
+    const gap = [];
+    for (let y = GROUND - 1; y > L1.top + 6; y--) {
+      if (get(1, y) === C.AIR) { toasts.length = 0; await tap(1, y); if (get(1, y) !== C.LADDER) gap.push(`row ${y}: ${toasts.map((t) => t.text).join("/")}`); }
+      await hold("KeyW", 230);
+    }
+    note("rungs", gap.length ? gap.join("; ") : "all placed");
+    await climbUp();
+    await hold("KeyD", 300);
     note("island 1?", feet(), state);
     await gatherAround([5, 8, 11]);
     note("island 1 gathered", bag());

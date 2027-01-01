@@ -1,0 +1,332 @@
+:root {
+  --bg: #0f1724;
+  --panel: rgb(20 30 46 / 0.92);
+  --line: #2a3a54;
+  --text: #dfe7f2;
+  --muted: #8a9ab3;
+  --accent: #7ee8f0;
+  --ok: #8fd694;
+  --glass: rgb(10 16 28 / 0.5);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bar-h: calc(3.3rem + var(--safe-bottom));
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Portrait everywhere: full screen on a phone, a phone-shaped column on a desktop. */
+#stage {
+  position: relative;
+  height: 100svh;
+  width: min(100vw, 100svh * 0.75);
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+/* The view ends where the bar begins, so its bottom edge is always visible. */
+canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% - var(--bar-h));
+  display: block;
+  cursor: crosshair;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+#hud {
+  position: absolute;
+  top: calc(var(--safe-top) + 0.6rem);
+  left: 0.6rem;
+  right: 0.6rem;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  pointer-events: none;
+}
+
+#hud > span, #hud > button {
+  background: var(--glass);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 0.2rem 0.65rem;
+  border-radius: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#btn-restart {
+  margin-left: auto;
+  pointer-events: auto;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+#hud-fuel { display: flex; align-items: center; gap: 0.35rem; }
+#hud-fuel[hidden] { display: none; }
+#hud-fuel b { font-weight: 400; }
+#hud-fuel > i { display: block; width: 4.5rem; height: 0.55rem; border-radius: 1rem; background: rgb(255 255 255 / 0.15); overflow: hidden; }
+
+#hud-fuel-bar {
+  display: block;
+  height: 100%;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #ffb35c, #ffe08a);
+  transform-origin: left;
+}
+
+/* Bottom bar: backpack and the craft button */
+#bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--bar-h);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.6rem var(--safe-bottom);
+  background: #111b2b;
+  border-top: 1px solid var(--line);
+}
+
+/* Gear you can select or use: ladders, pads, hook, balloon, helicopter */
+#gear {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#gear-empty { color: var(--muted); font-size: 0.85rem; }
+
+.slot {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.7rem;
+  height: 2.6rem;
+  border-radius: 0.6rem;
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid transparent;
+  font-size: 1.35rem;
+  line-height: 1;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.slot[data-selected] { border-color: var(--accent); background: rgb(126 232 240 / 0.15); }
+.slot:active { transform: scale(0.94); }
+
+.slot .count {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Materials in the backpack sheet */
+#mats {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+  gap: 0.35rem;
+}
+
+#mats li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.45rem;
+  background: rgb(255 255 255 / 0.05);
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+#mats li[data-empty] { opacity: 0.35; }
+#mats .swatch { flex: 0 0 auto; width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; }
+#mats .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mats .count { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+#sheet h3 {
+  margin: 1rem 0 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* A short hint when you reach a new island */
+#hint {
+  position: absolute;
+  top: calc(var(--safe-top) + 2.9rem);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.8rem;
+  background: rgb(10 16 28 / 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  text-align: center;
+  font-size: 0.9rem;
+  pointer-events: none;
+  transition: opacity 0.4s, translate 0.4s;
+}
+
+#hint[hidden] { display: block; opacity: 0; translate: -50% -0.5rem; }
+
+#btn-craft {
+  flex: 0 0 auto;
+  height: 2.3rem;
+  padding: 0 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--accent);
+  color: #0b1a22;
+  font-weight: 600;
+}
+
+#btn-craft[data-ready]::after {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: #0b1a22;
+  vertical-align: middle;
+}
+
+/* Touch controls */
+#touch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bar-h) + 0.6rem);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 0.8rem;
+  pointer-events: none;
+}
+
+#touch[hidden] { display: none; }
+#touch .pad { display: flex; gap: 0.6rem; align-items: flex-end; }
+#touch .stack { display: flex; flex-direction: column; gap: 0.5rem; }
+
+#touch button {
+  pointer-events: auto;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  font-size: 1.2rem;
+  transition: background 0.1s, transform 0.1s;
+}
+
+#touch .stack button { width: 3rem; height: 3rem; font-size: 1rem; }
+#touch .jump { width: 4.4rem; height: 4.4rem; font-size: 0.95rem; font-weight: 600; }
+#touch button[hidden] { display: none; }
+#touch #btn-hit { width: 4.4rem; height: 3rem; font-size: 1.3rem; }
+#hud-hearts { letter-spacing: 0.1rem; }
+#touch button[data-down] { background: rgb(255 255 255 / 0.32); transform: scale(0.94); }
+
+/* Crafting sheet */
+#sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 75%;
+  overflow-y: auto;
+  padding: 0.8rem 1rem calc(var(--safe-bottom) + 1rem);
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 1rem 1rem 0 0;
+  border-top: 1px solid var(--line);
+  transition: transform 0.25s ease, opacity 0.25s;
+  touch-action: pan-y;
+}
+
+#sheet[hidden] { display: block; transform: translateY(105%); opacity: 0; pointer-events: none; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h2 { margin: 0; font-size: 1.05rem; }
+#btn-close { background: none; font-size: 1.2rem; padding: 0.3rem 0.5rem; }
+
+.recipe {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.6rem 0.7rem;
+  margin-top: 0.6rem;
+}
+
+.recipe .name { font-weight: 600; }
+.recipe .needs { color: var(--muted); font-size: 0.85rem; margin: 0.2rem 0 0.5rem; }
+.recipe .needs b { font-weight: 500; color: var(--text); }
+.recipe .needs b[data-ok] { color: var(--ok); }
+.recipe .hint { color: var(--muted); font-size: 0.8rem; margin-top: 0.35rem; }
+
+.recipe button {
+  width: 100%;
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  background: var(--accent);
+  color: #0b1a22;
+  font-weight: 600;
+}
+
+.recipe[data-locked] { opacity: 0.5; }
+.recipe[data-locked] .needs { filter: blur(0.15rem); }
+.recipe button:disabled { background: var(--line); color: var(--muted); cursor: default; }
+.help { color: var(--muted); font-size: 0.8rem; margin: 0.8rem 0 0; }
+body[data-touch] #help-keys, body:not([data-touch]) #help-touch { display: none; }
+
+/* Start, win and lose screens */
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 2rem;
+  background: rgb(8 12 22 / 0.6);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  transition: opacity 0.3s;
+}
+
+#overlay[hidden] { display: grid; opacity: 0; pointer-events: none; }
+#overlay h1 { margin: 0 0 0.5rem; font-size: 2.4rem; letter-spacing: 0.04em; }
+#overlay p { max-width: 20rem; margin: 0.25rem auto; }
+#overlay .small { color: var(--muted); margin-top: 1rem; }

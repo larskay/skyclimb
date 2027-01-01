@@ -216,12 +216,12 @@ const GROUND = 225;
 const LEVELS = [
   { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "Climb the ladder. Gather wood and fiber, and watch the ground for a faint glint." },
   { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood. Bats live above here: a sword keeps them off." },
-  { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "No ladder from here. Craft ladders, or a rocket pack from iron and crystal." },
-  { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here. A grappling hook could reach that edge." },
-  { name: "Island 4", cx: 17, top: 166, hw: 5, hint: "A crate with a helicopter part is here. Build a bounce pad to launch yourself up." },
-  { name: "Island 5", cx: 7, top: 150, hw: 6, hint: "See the wind? Build a glider and glide into it to ride it up." },
-  { name: "Island 6", cx: 6, top: 128, hw: 5, hint: "Far too high for anything you have. A hot-air balloon could make it." },
-  { name: "Island 7", cx: 17, top: 102, hw: 5, hint: "The last crate is here. Put the helicopter together and fly to the summit." },
+  { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "The fixed ladders end here." },
+  { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here." },
+  { name: "Island 4", cx: 17, top: 166, hw: 5, hint: "Your hook can't reach anything from here." },
+  { name: "Island 5", cx: 7, top: 150, hw: 6, hint: "A bounce pad won't get you past the island above." },
+  { name: "Island 6", cx: 6, top: 128, hw: 5, hint: "No wind here to ride." },
+  { name: "Island 7", cx: 17, top: 102, hw: 5, hint: "A balloon's burner won't lift you this far." },
   { name: "Summit", cx: 6, top: 70, hw: 6, hint: "Light the beacon!" },
 ];
 const [, L1, L2, L3, L4, L5, L6, L7, SUMMIT] = LEVELS;
@@ -1019,8 +1019,8 @@ function checkLevel() {
     seenLevels.add(i);
     if (descending) return;
     p.hearts = MAX_HEARTS; // a new island is a safe place to catch your breath // on the way down the storm and the parachute do the talking
-    const fresh = RECIPES.filter((r) => r.unlock === i && r.group === "gear").map((r) => r.name);
-    showHint(fresh.length ? `${lv.hint} New recipe: ${fresh.join(", ")}.` : lv.hint);
+    const fresh = RECIPES.some((r) => r.unlock === i && r.group === "gear");
+    showHint(fresh ? `${lv.hint} Something new to craft in the backpack.` : lv.hint);
     invDirty = true;
   });
 }

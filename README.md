@@ -6,7 +6,9 @@ A vertical 2D cell game. You climb floating islands. To reach each new island yo
 
 | Gap | Way up | Made from |
 |---|---|---|
-| Ground → 1 → 2 | fixed ladders | – |
+| Across the lake | boat (the current is too strong to swim) | 3 wood + 2 fiber |
+| Ground → 1 | the broken ladder, with its 8 missing rungs crafted from across the lake | wood + fiber |
+| 1 → 2 | fixed ladder | – |
 | 2 → 3 | ladders, or a rocket pack (one tank) | wood + fiber / iron, crystal, wood |
 | 3 → 4 | grappling hook | 2 rope + iron |
 | 4 → 5 | bounce pad | spring + cloth + wood |
@@ -31,6 +33,8 @@ Lighting the beacon brings a storm that wrecks everything that flies (rocket pac
 - The four parachute parts (harness, cords, canopy, ripcord) are buried on the ground, island 2, island 5 and island 7. They look like the dirt or rock around them, apart from a faint glint every few seconds. They have to be found on the way up.
 - The first time you land on island 4 on the way down, a gust tears the canopy. You have to craft a repair kit (1 cloth + 1 rope) before it opens again.
 - Landing on the ground wins.
+
+Development happens in `beta/` (live at `/skyclimb/beta/`); a release copies `beta/index.html`, `style.css` and `game.js` to the root.
 
 ## Run it
 

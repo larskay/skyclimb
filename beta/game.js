@@ -1250,12 +1250,30 @@ function buildSheet() {
       return [k, b];
     });
     const btn = document.createElement("button");
-    btn.addEventListener("click", () => craft(r));
+    holdToRepeat(btn, () => craft(r));
     box.append(name, needs, btn);
     if (r.hint) { const hint = document.createElement("div"); hint.className = "hint"; hint.textContent = r.hint; box.append(hint); }
     document.getElementById(`recipes-${r.group}`).append(box);
     recipeRows.set(r, { box, parts, btn });
   }
+}
+
+const REPEAT_DELAY = 400; // ms a press is held before it starts repeating
+const REPEAT_EVERY = 160;
+
+// Press to run once; hold to keep running. Keyboard and script clicks (detail 0) run once.
+function holdToRepeat(btn, run) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const tick = () => { if (btn.disabled) { stop(); return; } run(); timer = setTimeout(tick, REPEAT_EVERY); };
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || btn.disabled) return;
+    e.preventDefault();
+    run();
+    timer = setTimeout(tick, REPEAT_DELAY);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, stop);
+  btn.addEventListener("click", (e) => { if (e.detail === 0) run(); });
 }
 
 function missingText(r) {

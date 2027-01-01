@@ -747,7 +747,13 @@ function updateSwim(dt, input) {
   const atWall = boxHitsSolid(p.x - 0.1, p.y, p.x + p.w + 0.1, p.y + p.h - 0.2);
   const headDry = !isWater(centerCol(), Math.floor(p.y + 0.2));
   if (input.jump && headDry && atWall) p.vy = -JUMP; // climb out at the bank
-  else if (input.jumpHeld || input.up) p.vy = headDry ? 0 : Math.max(-3, p.vy - 25 * dt); // float with the head out, never above the water
+  else if (input.jumpHeld || input.up) {
+    // Paddle toward floating depth: the body under water, only the head above the surface.
+    const col = centerCol();
+    let surf = Math.floor(p.y + p.h);
+    while (isWater(col, surf - 1)) surf--;
+    p.vy = Math.max(-3, Math.min(2, (surf - 0.45 - p.y) * 4));
+  }
   else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
   p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
   if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 2); }

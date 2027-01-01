@@ -53,7 +53,8 @@ const KNOCK_TIME = 0.25;
 const SWING_COOLDOWN = 0.55;
 const SWOOP_RANGE = 3.2; // flying monsters dive at double speed from this close
 const SWING_REACH = 2.2; // a sword only reaches a monster this close
-const GLINT_EVERY = 3.5; // seconds between the faint glints of a buried parachute part
+const GLINT_EVERY = 9; // seconds between the faint glints of a buried parachute part: rare, so it takes a patient eye
+const GLINT_TIME = 0.25; // how long one glint lasts
 
 // ---------- Cells ----------
 const C = {
@@ -1782,12 +1783,12 @@ function drawBuried(x, y, px, py, s, now) {
   const earthy = [[0, -1], [-1, 0], [1, 0], [0, 1]].some(([dx, dy]) => [C.GRASS, C.DIRT].includes(get(x + dx, y + dy)));
   drawCell(earthy ? C.DIRT : C.STONE, x, y, px, py, now);
   const t = (now / 1000 + s * GLINT_EVERY) % GLINT_EVERY;
-  if (t > 0.35) return;
-  const a = Math.sin((t / 0.35) * Math.PI) * 0.9;
+  if (t > GLINT_TIME) return;
+  const a = Math.sin((t / GLINT_TIME) * Math.PI) * 0.6;
   const gx = px + 7 + s * 10, gy = py + 7 + s * 8;
   ctx.fillStyle = `rgba(255,250,220,${a})`;
-  ctx.fillRect(gx - 1, gy - 4, 2, 8);
-  ctx.fillRect(gx - 4, gy - 1, 8, 2);
+  ctx.fillRect(gx - 0.75, gy - 3, 1.5, 6);
+  ctx.fillRect(gx - 3, gy - 0.75, 6, 1.5);
 }
 
 function drawCrate(icon, px, py) {

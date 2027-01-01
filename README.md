@@ -20,7 +20,7 @@ Rope is 2 fiber, cloth is 3 fiber, and a spring is 2 iron. Each island shows a h
 
 You have 3 hearts. A monster's touch costs one and knocks you back (off a ladder, too). Reaching a new island heals you; 0 hearts and you are knocked out.
 
-- **Bats** (1 hit) from island 2 up, **hornets** (faster, 2 hits) higher up, **rock crawlers** (2 hits) patrolling islands 4, 5 and 7.
+- **Bats** (2 hits) from island 2 up, **hornets** (faster, 4 hits) higher up, **rock crawlers** (4 hits) patrolling islands 4, 5 and 7. The sword only reaches about 2 cells, swings take a moment, and flying monsters swoop in fast.
 - **Wooden sword** (2 wood + 1 fiber) unlocks on island 1; **iron sword** (2 iron + wood, twice the damage) on island 4.
 - Tap a monster, press F, or the ⚔ button. Bats and hornets drop fiber, crawlers drop iron.
 

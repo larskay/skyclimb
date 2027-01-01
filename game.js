@@ -42,8 +42,9 @@ const MAX_HEARTS = 3;
 const HURT_GRACE = 1.2; // seconds you can't be hit again after a hit
 const KNOCK_SPEED = 8; // sideways speed of a knockback
 const KNOCK_TIME = 0.25;
-const SWING_COOLDOWN = 0.35;
-const SWING_REACH = 2.2; // the F key / button hits a monster this close
+const SWING_COOLDOWN = 0.55;
+const SWOOP_RANGE = 3.2; // flying monsters dive at double speed from this close
+const SWING_REACH = 2.2; // a sword only reaches a monster this close
 const GLINT_EVERY = 3.5; // seconds between the faint glints of a buried parachute part
 
 // ---------- Cells ----------
@@ -117,7 +118,7 @@ const RECIPES = [
   { group: "gear", id: "hook", unlock: 3, gear: "hook", name: "Grappling hook", needs: { rope: 2, iron: 1 },
     hint: `Select it, then tap a block up to ${HOOK_RANGE} cells away. Aim at an island's edge to pull yourself up onto it.` },
   { group: "gear", id: "ironsword", unlock: 4, gear: "ironsword", name: "Iron sword", needs: { iron: 2, wood: 1 },
-    hint: "Hits twice as hard. Hornets and crawlers take two hits from a wooden sword." },
+    hint: "Hits twice as hard. Hornets and crawlers take four hits from a wooden sword." },
   { group: "gear", id: "pad", unlock: 4, name: "Bounce pad", needs: { spring: 1, cloth: 1, wood: 1 }, gives: { pad: 1 },
     hint: "Place it on the ground and step on it to launch high. Mine it to take it back." },
   { group: "gear", id: "glider", unlock: 5, gear: "glider", name: "Glider", needs: { cloth: 2, wood: 2 },
@@ -312,9 +313,9 @@ function bury(x, y, cell) {
 // ---------- Monsters ----------
 // flying ones chase you when you come close; crawlers patrol an island's top.
 const MONSTER_TYPES = {
-  bat: { hp: 1, speed: 3.2, range: 6, w: 0.8, h: 0.5, fly: true, drop: "fiber" },
-  hornet: { hp: 2, speed: 4.4, range: 7, w: 0.7, h: 0.55, fly: true, drop: "fiber" },
-  crawler: { hp: 2, speed: 1.4, w: 0.9, h: 0.6, fly: false, drop: "iron" },
+  bat: { hp: 2, speed: 3.2, range: 6, w: 0.8, h: 0.5, fly: true, drop: "fiber" },
+  hornet: { hp: 4, speed: 4.4, range: 7, w: 0.7, h: 0.55, fly: true, drop: "fiber" },
+  crawler: { hp: 4, speed: 1.4, w: 0.9, h: 0.6, fly: false, drop: "iron" },
 };
 const SPAWNS = [
   ["bat", 17, L2.top - 5], ["bat", 9, L2.top - 2], ["bat", 13, L3.top + 6],
@@ -716,8 +717,10 @@ function moveFlyer(m, dt) {
     const hd = Math.hypot(hx, hy) || 1;
     tx = hx / hd * Math.min(1, hd); ty = hy / hd * Math.min(1, hd);
   }
-  m.vx += (tx * m.def.speed - m.vx) * Math.min(1, dt * 3);
-  m.vy += (ty * m.def.speed - m.vy) * Math.min(1, dt * 3);
+  const swoop = m.flee <= 0 && d < SWOOP_RANGE ? 2 : 1;
+  const k = Math.min(1, dt * (swoop > 1 ? 6 : 3));
+  m.vx += (tx * m.def.speed * swoop - m.vx) * k;
+  m.vy += (ty * m.def.speed * swoop - m.vy) * k;
   const nx = m.x + m.vx * dt, ny = m.y + m.vy * dt;
   if (!isSolid(Math.floor(nx), Math.floor(m.y))) m.x = nx; else m.vx = 0;
   if (!isSolid(Math.floor(m.x), Math.floor(ny))) m.y = ny; else m.vy = 0;
@@ -769,13 +772,13 @@ function swingAt(m) {
   if (!weaponDamage()) { toast("Craft a sword to fight back", m.x, m.y - 0.5); return; }
   if (p.swingCd > 0) return;
   const [px, py] = playerMid();
-  if (Math.hypot(m.x - px, m.y - py) > REACH) { toast("Too far to hit", m.x, m.y - 0.5); return; }
+  if (Math.hypot(m.x - px, m.y - py) > SWING_REACH) { toast("Too far to hit. Get closer", m.x, m.y - 0.5); return; }
   p.face = m.x > px ? 1 : -1;
   p.swingT = 0.2; p.swingCd = SWING_COOLDOWN;
   m.hp -= weaponDamage();
-  m.flash = 0.15; m.flee = 0.8;
+  m.flash = 0.15; m.flee = 0.35; // a hit only makes it back off for a moment
   const d = Math.hypot(m.x - px, m.y - py) || 1;
-  if (m.def.fly) { m.vx = (m.x - px) / d * 9; m.vy = (m.y - py) / d * 9; }
+  if (m.def.fly) { m.vx = (m.x - px) / d * 6; m.vy = (m.y - py) / d * 6; }
   if (m.hp > 0) return;
   m.dead = true;
   spawnDebris(m.x - 0.5, m.y - 0.5, m.type === "crawler" ? "#6b7388" : "#4b3a6b", 12);

@@ -971,6 +971,26 @@ function launchBoat() {
   selected = null;
 }
 
+// Is there water in this column at or below row y, before the ground?
+function waterBelow(x, y) {
+  for (; inside(x, y) && !isSolid(x, y); y++) if (isWater(x, y)) return true;
+  return false;
+}
+
+// The boat rests on the water's surface and sinks with it when the lake drains; with no
+// water left under it, it runs aground and you climb out.
+function settleBoat(dt) {
+  const p = player, col = centerCol();
+  const row = Math.floor(p.y + p.h);
+  if (isWater(col, row) && !isWater(col, row - 1)) { p.y = row + 0.35 - p.h; p.vy = 0; return; }
+  if (isWater(col, row - 1)) { p.y = row - 1 + 0.35 - p.h; p.vy = 0; return; } // the water rose
+  p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+  moveY(p.vy * dt, true);
+  const r2 = Math.floor(p.y + p.h);
+  if (isWater(col, r2)) { p.y = r2 + 0.35 - p.h; p.vy = 0; return; }
+  if (p.onGround) { endRide(); toast("The boat ran aground", p.x, p.y - 0.5); }
+}
+
 function rowBoat(input) {
   const p = player;
   if (input.jump) {
@@ -996,8 +1016,8 @@ function updateRide(dt, input) {
     const ox = rowBoat(input);
     if (ox === undefined) return;
     moveX(p.vx * dt);
-    if (!isWater(centerCol(), Math.floor(p.y + p.h))) p.x = ox; // keep the hull on the water
-    p.vy = 0;
+    if (!waterBelow(centerCol(), Math.floor(p.y + p.h))) p.x = ox; // never row out over dry land
+    settleBoat(dt);
     return;
   }
   r.fuel = Math.max(0, r.fuel - dt);

@@ -10,7 +10,10 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --bar-h: calc(3.3rem + var(--safe-bottom));
+  --pad-h: 0px; /* the touch controls' strip, on touch screens only */
 }
+/* Tallest control column (sword 3rem + Jump 4.4rem + gap) plus breathing room. */
+body[data-touch] { --pad-h: 8.8rem; }
 
 * { box-sizing: border-box; }
 
@@ -44,7 +47,7 @@ canvas {
   top: 0;
   left: 0;
   width: 100%;
-  height: calc(100% - var(--bar-h));
+  height: calc(100% - var(--bar-h) - var(--pad-h)); /* nothing in the world hides under the buttons */
   display: block;
   cursor: crosshair;
 }
@@ -229,11 +232,14 @@ button {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--bar-h) + 0.6rem);
+  bottom: var(--bar-h);
+  height: var(--pad-h);
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   padding: 0 0.8rem;
+  background: #111b2b;
+  border-top: 1px solid var(--line);
   pointer-events: none;
 }
 

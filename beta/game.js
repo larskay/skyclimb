@@ -508,6 +508,7 @@ function resize() {
   if (player) camX = targetCamX();
 }
 addEventListener("resize", resize);
+new ResizeObserver(resize).observe(canvas); // the touch strip switching on or off resizes the view too
 resize();
 
 function updateAim(e) {

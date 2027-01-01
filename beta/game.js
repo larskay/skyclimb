@@ -44,8 +44,8 @@ const BOAT_SPEED = 4;
 const WATER_TICK = 0.08; // seconds between water flow steps
 const BREATH = 8; // seconds you last in the water before you drown; twice as fast with your head under
 const LAKE = { x0: 6, x1: 13 }; // the lake on the ground, between the start and the materials
-const CHUTE_FALL = 3; // rows per second under an open parachute
-const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
+const SAFE_FALL = 10; // once the camera follows you down, a longer fall than this is fatal
+const LAUNCH_TIME = 2.6; // seconds of lift-off before the win screen
 const MAX_HEARTS = 3;
 const HURT_GRACE = 1.2; // seconds you can't be hit again after a hit
 const KNOCK_SPEED = 8; // sideways speed of a knockback
@@ -53,15 +53,15 @@ const KNOCK_TIME = 0.25;
 const SWING_COOLDOWN = 0.55;
 const SWOOP_RANGE = 3.2; // flying monsters dive at double speed from this close
 const SWING_REACH = 2.2; // a sword only reaches a monster this close
-const GLINT_EVERY = 9; // seconds between the faint glints of a buried parachute part: rare, so it takes a patient eye
+const GLINT_EVERY = 9; // seconds between the faint glints of a buried ship part: rare, so it takes a patient eye
 const GLINT_TIME = 0.25; // how long one glint lasts
 
 // ---------- Cells ----------
 const C = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, BUSH: 6, VINE: 7,
-  IRON: 8, CRYSTAL: 9, LADDER: 10, FIXED_LADDER: 11, BEACON: 12, PAD: 13, WIND: 14,
+  IRON: 8, CRYSTAL: 9, LADDER: 10, FIXED_LADDER: 11, SHIP: 12, PAD: 13, WIND: 14,
   CRATE_SEAT: 15, CRATE_ROTOR: 16, CRATE_ENGINE: 17, CRATE_TANK: 18,
-  BURIED_HARNESS: 19, BURIED_CORDS: 20, BURIED_CANOPY: 21, BURIED_RIPCORD: 22, WATER: 23,
+  BURIED_THRUSTER: 19, BURIED_FUELCELL: 20, BURIED_NAVCORE: 21, BURIED_HULL: 22, WATER: 23,
 };
 
 // hard = seconds to mine; drop = item; chance = drop probability
@@ -77,7 +77,7 @@ const CELL = {
   [C.CRYSTAL]: { solid: true, hard: 1.6, drop: "crystal", color: "#6b7388" },
   [C.LADDER]: { solid: false, hard: 0.3, drop: "ladder", ladder: true, color: "#b07a3e" },
   [C.FIXED_LADDER]: { solid: false, ladder: true, color: "#9c6a34" },
-  [C.BEACON]: { solid: false, color: "#ffd56b" },
+  [C.SHIP]: { solid: false, color: "#c8d2e0" },
   [C.PAD]: { solid: false, hard: 0.4, drop: "pad", color: "#e0a23a" },
   [C.WIND]: { solid: false, wind: true },
   [C.WATER]: { solid: false, water: true },
@@ -85,11 +85,11 @@ const CELL = {
   [C.CRATE_ROTOR]: { solid: false, hard: 0.5, drop: "rotor", crate: "🌀", color: "#a57442" },
   [C.CRATE_ENGINE]: { solid: false, hard: 0.5, drop: "engine", crate: "⚙️", color: "#a57442" },
   [C.CRATE_TANK]: { solid: false, hard: 0.5, drop: "tank", crate: "🛢️", color: "#a57442" },
-  // Parachute parts hidden in the dirt and rock; they look like the cells around them.
-  [C.BURIED_HARNESS]: { solid: true, hard: 1.1, drop: "harness", buried: true, color: "#c9a66b" },
-  [C.BURIED_CORDS]: { solid: true, hard: 1.1, drop: "cords", buried: true, color: "#c9a66b" },
-  [C.BURIED_CANOPY]: { solid: true, hard: 1.1, drop: "canopy", buried: true, color: "#c9a66b" },
-  [C.BURIED_RIPCORD]: { solid: true, hard: 1.1, drop: "ripcord", buried: true, color: "#c9a66b" },
+  // Ship parts flung out in the crash, buried in the dirt and rock; they look like the cells around them.
+  [C.BURIED_THRUSTER]: { solid: true, hard: 1.1, drop: "thruster", buried: true, color: "#c9a66b" },
+  [C.BURIED_FUELCELL]: { solid: true, hard: 1.1, drop: "fuelcell", buried: true, color: "#c9a66b" },
+  [C.BURIED_NAVCORE]: { solid: true, hard: 1.1, drop: "navcore", buried: true, color: "#c9a66b" },
+  [C.BURIED_HULL]: { solid: true, hard: 1.1, drop: "hull", buried: true, color: "#c9a66b" },
 };
 
 // Materials live in the backpack sheet; gear (with an icon) lives in the bar.
@@ -107,10 +107,10 @@ const ITEMS = {
   rotor: { label: "Rotor", color: "#d9a441" },
   engine: { label: "Engine", color: "#d9a441" },
   tank: { label: "Fuel tank", color: "#d9a441" },
-  harness: { label: "Harness", color: "#e07a3f" },
-  cords: { label: "Cords", color: "#e6dcc8" },
-  canopy: { label: "Canopy", color: "#7ee8f0" },
-  ripcord: { label: "Ripcord", color: "#ffd56b" },
+  thruster: { label: "Thruster", color: "#e07a3f" },
+  fuelcell: { label: "Fuel cell", color: "#9be86b" },
+  navcore: { label: "Nav core", color: "#7ee8f0" },
+  hull: { label: "Hull plate", color: "#c8d2e0" },
   ladder: { label: "Ladder", icon: "🪜", use: "place" },
   pad: { label: "Bounce pad", icon: "🔼", use: "place" },
   balloon: { label: "Balloon", icon: "🎈", use: "ride" },
@@ -140,11 +140,8 @@ const RECIPES = [
     hint: "Tap it in the bar to board. It rises while the burner lasts. Steer with ◀ ▶, Jump to get off." },
   { group: "gear", id: "heli", unlock: 7, name: "Helicopter", needs: { seat: 1, rotor: 1, engine: 1, tank: 1, iron: 2 }, gives: { heli: 1 },
     hint: "The four parts are in crates on the islands. Tap it in the bar to fly: ▲ up, ▼ down." },
-  { group: "down", id: "parachute", unlock: 0, gear: "parachute", name: "Parachute",
-    needs: { harness: 1, cords: 1, canopy: 1, ripcord: 1 },
-    hint: "The only way back down. Its four parts are buried in the islands: watch for a faint glint in the dirt and rock. Jump off, then press Jump again to open it." },
-  { group: "down", id: "repair", unlock: 0, name: "Repair kit", needs: { cloth: 1, rope: 1 },
-    hint: "If the parachute tears on the way down, patch it with cloth and rope made from fiber." },
+  { group: "ship", id: "ship", unlock: 0, name: "Your ship", needs: { thruster: 1, fuelcell: 1, navcore: 1, hull: 1 },
+    hint: "It crashed on the summit, and four parts flew out and buried themselves in the islands: watch for a faint glint in the dirt and rock. Bring them all to the ship to fly home." },
   { group: "parts", id: "rope", unlock: 3, name: "Rope", needs: { fiber: 2 }, gives: { rope: 1 } },
   { group: "parts", id: "cloth", unlock: 4, name: "Cloth", needs: { fiber: 3 }, gives: { cloth: 1 } },
   { group: "parts", id: "spring", unlock: 4, name: "Spring", needs: { iron: 2 }, gives: { spring: 1 } },
@@ -200,7 +197,7 @@ function buildIsland(rng, { cx, top, hw }) {
   }
 }
 
-// Loot (ore and parachute parts) lands somewhere new every game; the islands keep their shape.
+// Loot (ore and ship parts) lands somewhere new every game; the islands keep their shape.
 let loot = Math.random;
 const pickFrom = (spots) => spots.splice(Math.floor(loot() * spots.length), 1)[0];
 
@@ -219,12 +216,12 @@ function addOre(rng, { cx, top, hw }, cell, count, fromRow, toRow) {
   }
 }
 
-// One parachute part per stretch of the climb, in a random dirt or rock cell of a random island there.
+// One ship part per stretch of the climb, in a random dirt or rock cell of a random island there.
 const PART_ZONES = [
-  [C.BURIED_HARNESS, () => [LEVELS[0]]],
-  [C.BURIED_CORDS, () => [L1, L2, L3]],
-  [C.BURIED_CANOPY, () => [L4, L5, L6]],
-  [C.BURIED_RIPCORD, () => [L7, SUMMIT]],
+  [C.BURIED_THRUSTER, () => [LEVELS[0]]],
+  [C.BURIED_FUELCELL, () => [L1, L2, L3]],
+  [C.BURIED_NAVCORE, () => [L4, L5, L6]],
+  [C.BURIED_HULL, () => [L7, SUMMIT]],
 ];
 const PART_DEPTH = 6; // rows under the grass a part may lie: deep enough to hide, shallow enough to dig
 function hideParts() {
@@ -262,7 +259,7 @@ const LEVELS = [
   { name: "Island 5", cx: 7, top: 150, hw: 6, hint: "A bounce pad won't get you past the island above." },
   { name: "Island 6", cx: 6, top: 128, hw: 5, hint: "No wind here to ride." },
   { name: "Island 7", cx: 17, top: 102, hw: 5, hint: "A balloon's burner won't lift you this far." },
-  { name: "Summit", cx: 6, top: 70, hw: 6, hint: "Light the beacon!" },
+  { name: "Summit", cx: 6, top: 70, hw: 6, hint: "Your ship! It crashed here." },
 ];
 const [, L1, L2, L3, L4, L5, L6, L7, SUMMIT] = LEVELS;
 
@@ -343,9 +340,9 @@ function buildWorld() {
   // Summit: only the helicopter gets this high
   buildIsland(rng, SUMMIT);
   addTree(9, SUMMIT.top, 4);
-  set(3, SUMMIT.top - 1, C.BEACON);
+  set(3, SUMMIT.top - 1, C.SHIP);
 
-  // Parachute parts, buried where only a careful eye finds them.
+  // Ship parts, buried where only a careful eye finds them.
   hideParts();
 }
 
@@ -416,21 +413,19 @@ function spawnMonsters() {
 // ---------- State ----------
 let state; // "ready" | "playing" | "dead" | "won"
 let player, inv, camTop, camX, elapsed, mining, particles, toasts, invDirty, selected, seenLevels, hintTimer;
-let tearDone; // the one mishap on the way down has happened
 let building = null; // { last, wait }: a held press that keeps placing ladders
-let descending; // the beacon is lit: the way home is down, and only a parachute gets you there
+let shipFound; // you reached the ship with parts missing: the view now follows you back down to look
+let launchT; // seconds since lift-off, or null before it
 
 function reset() {
   buildWorld();
   player = {
     x: 2.9, y: GROUND - 1.7, w: 0.7, h: 1.7, vx: 0, vy: 0,
     onGround: false, climbing: false, face: 1,
-    gear: { jetpack: false, hook: false, glider: false, parachute: false, sword: false, ironsword: false },
+    gear: { jetpack: false, hook: false, glider: false, sword: false, ironsword: false },
     fuel: 0, thrusting: false, gliding: false, launched: false,
-    chute: false, // the parachute is open
-    torn: false,
     breath: BREATH,
-    hearts: MAX_HEARTS, hurtT: 0, knockT: 0, knockVx: 0, swingT: 0, swingCd: 0, // the parachute is torn and must be repaired before it opens again
+    hearts: MAX_HEARTS, hurtT: 0, knockT: 0, knockVx: 0, swingT: 0, swingCd: 0,
     fallFrom: null, // the row a fall started from, to judge the landing
     hook: null, // { x, y, hanging }
     ride: null, // { type: "balloon" | "heli", fuel }
@@ -445,15 +440,15 @@ function reset() {
   selected = null;
   seenLevels = new Set();
   hintTimer = 0;
-  descending = false;
-  tearDone = false;
+  shipFound = false;
+  launchT = null;
   spawnMonsters();
   invDirty = true;
   state = "ready";
   closeSheet();
   showHint("");
   showOverlay("Skyclimb",
-    "Climb the floating islands to the summit and light the beacon. Then find a way back down.",
+    "You crash-landed on a strange planet. Your ship lies broken on the summit, high above the floating islands. Climb up, fix it, and fly home.",
     isTouch ? "Tap to start" : "Press any key or click to start");
 }
 
@@ -697,7 +692,7 @@ function updatePlayer(dt) {
   if (player.ride) updateRide(dt, input);
   else if (player.hook) updateHook(dt, input);
   else updateWalk(dt, input);
-  if (!descending && overlaps((x, y) => get(x, y) === C.BEACON)) lightBeacon();
+  if (overlaps((x, y) => get(x, y) === C.SHIP)) reachShip();
   checkLevel();
 }
 
@@ -739,8 +734,6 @@ function updateWalk(dt, input) {
     } else if (inWind) {
       p.vy = Math.min(p.vy, 5); // the wind slows a fall, but you need wings to ride it
     }
-    if (p.gear.parachute && input.jump && airborne && p.vy > 0) p.chute = true;
-    if (p.chute) { p.vy = Math.min(p.vy, CHUTE_FALL); speed *= 0.8; }
   }
 
   // Straight up for the first part of a pad launch, so you clear the island above.
@@ -765,7 +758,7 @@ function updateWalk(dt, input) {
 // You can paddle and stay afloat, but the current always wins: it carries you back to the start shore.
 function updateSwim(dt, input) {
   const p = player;
-  p.climbing = false; p.chute = false; p.fallFrom = null; p.onGround = false;
+  p.climbing = false; p.fallFrom = null; p.onGround = false;
   const atWall = boxHitsSolid(p.x - 0.1, p.y, p.x + p.w + 0.1, p.y + p.h - 0.2);
   const headDry = !isWater(centerCol(), Math.floor(p.y + 0.2));
   if (input.jump && headDry && atWall) p.vy = -JUMP; // climb out at the bank
@@ -787,23 +780,20 @@ function updateSwim(dt, input) {
   moveY(p.vy * dt, true);
 }
 
-// On the way down a long fall without a parachute is fatal; returns true if it was.
+// Once the view follows you down, a long fall is fatal; returns true if it was.
 function judgeFall() {
   const p = player;
   if (p.onGround || p.climbing) {
     p.swimWarned = false;
     const fell = p.fallFrom === null ? 0 : p.y - p.fallFrom;
     p.fallFrom = null;
-    p.chute = false;
-    if (descending && fell > SAFE_FALL) {
-      lose("You fell too far", "Without a parachute the fall was too long.");
+    if (shipFound && fell > SAFE_FALL) {
+      lose("You fell too far", "That drop was too long. Fly or glide down instead.");
       return true;
     }
-    if (descending && p.onGround && Math.abs(p.y + p.h - GROUND) < 0.05) { win(); return true; }
-    if (descending && p.onGround && !tearDone && p.gear.parachute && Math.abs(p.y + p.h - L4.top) < 0.05) tearChute();
     return false;
   }
-  if (p.chute) p.fallFrom = p.y; // floating down: the fall starts over
+  if (p.gliding) p.fallFrom = p.y; // gliding down: the fall starts over
   else if (p.fallFrom === null && p.vy > 0) p.fallFrom = p.y;
   return false;
 }
@@ -1197,13 +1187,11 @@ function give(item, n, x, y) {
 const highestLevel = () => Math.max(0, ...seenLevels);
 const unlocked = (r) => highestLevel() >= r.unlock;
 
-// At the summit a storm wrecks everything that flies or catches the wind, but a parachute.
-const STORM_GEAR = new Set(["jetpack", "hook", "glider", "balloon", "heli"]);
-const grounded = (r) => descending && STORM_GEAR.has(r.id);
+const hasAll = (r) => Object.entries(r.needs).every(([k, n]) => inv[k] >= n);
+const SHIP_RECIPE = RECIPES.find((r) => r.id === "ship");
 
 function canCraft(r) {
-  if (!unlocked(r) || grounded(r)) return false;
-  if (r.id === "repair" && !player.torn) return false;
+  if (!unlocked(r) || r === SHIP_RECIPE) return false; // the ship is fixed at the ship
   if (r.gear && player.gear[r.gear]) return false;
   return Object.entries(r.needs).every(([k, n]) => inv[k] >= n);
 }
@@ -1217,7 +1205,6 @@ function craft(r) {
     if (r.gear === "jetpack") player.fuel = ROCKET_FUEL;
     if (r.gear === "hook") selected = "hook";
   }
-  if (r.id === "repair") { player.torn = false; player.gear.parachute = true; }
   if (r.id === "ladder" && !selected) selected = "ladder";
   if (r.id === "pad") selected = "pad";
   toast(`${r.name} ready`, player.x, player.y - 0.5);
@@ -1233,8 +1220,7 @@ function checkLevel() {
     if (seenLevels.has(i) || Math.abs(feet - lv.top) > 0.05) return;
     if (mid < lv.cx - lv.hw || mid > lv.cx + lv.hw + 1) return;
     seenLevels.add(i);
-    if (descending) return;
-    p.hearts = MAX_HEARTS; // a new island is a safe place to catch your breath // on the way down the storm and the parachute do the talking
+    p.hearts = MAX_HEARTS; // a new island is a safe place to catch your breath
     const fresh = RECIPES.some((r) => r.unlock === i && r.group === "gear");
     showHint(fresh ? `${lv.hint} Something new to craft in the backpack.` : lv.hint);
     invDirty = true;
@@ -1289,7 +1275,7 @@ function targetCamX() {
 }
 
 function updateCamera(dt) {
-  if (descending) { // follow the player down, with room to see where you land
+  if (shipFound) { // follow the player both ways, with room to see where you land
     const want = Math.max(0, Math.min(H - VIEW_H, player.y - VIEW_H * 0.35));
     camTop += (want - camTop) * Math.min(1, dt * 6);
     camX += (targetCamX() - camX) * Math.min(1, dt * 8);
@@ -1318,39 +1304,38 @@ function lose(title = "Left behind", text = "You fell out of the view. The way u
 }
 function win() {
   state = "won";
-  showOverlay("Home again!", `You climbed to the summit and floated back down. Time ${formatTime(elapsed)}.`, isTouch ? "Tap to play again" : "Press R or click to play again");
+  showOverlay("Lift-off!", `You fixed your ship and left the planet. Time ${formatTime(elapsed)}.`, isTouch ? "Tap to play again" : "Press R or click to play again");
 }
 
-// Halfway down a gust snags the canopy on a branch: it has to be patched before you jump again.
-function tearChute() {
-  const p = player;
-  tearDone = true;
-  p.gear.parachute = false;
-  p.torn = true;
-  invDirty = true;
-  spawnDebris(p.x, p.y - 1, "#e6dcc8", 14);
-  toast("Your parachute tore!", p.x, p.y - 0.5);
-  showHint("A gust snagged the canopy on a branch and tore it. Gather fiber, make cloth and rope, and craft a repair kit before you jump.");
-  hintTimer = HINT_SECONDS * 2;
-}
-
-function lightBeacon() {
-  const p = player;
-  descending = true;
-  p.ride = null;
-  inv.heli = 0;
-  inv.balloon = 0;
-  p.gear.jetpack = p.gear.glider = p.gear.hook = false;
-  p.fuel = 0;
-  p.hook = null;
-  if (selected === "hook") selected = null;
-  invDirty = true;
-  const ready = p.gear.parachute || canCraft(RECIPES.find((r) => r.id === "parachute"));
+// At the ship: with every part it flies you home; without, it only says something is missing,
+// and from then on the view follows you back down to look for it.
+function reachShip() {
+  if (launchT !== null) return;
+  if (hasAll(SHIP_RECIPE)) { launch(); return; }
+  if (shipFound) return;
+  shipFound = true;
   // Don't name what is missing: finding out is part of the game.
-  showHint("The beacon is lit, and a storm rolls in. It wrecks everything that flies. "
-    + (ready ? "Get back to the ground." : "You are missing something to get home."));
+  showHint("Your ship won't start. It is missing something.");
   hintTimer = HINT_SECONDS * 2;
 }
+
+function launch() {
+  const p = player;
+  for (const k of Object.keys(SHIP_RECIPE.needs)) inv[k] -= 1;
+  p.ride = null; p.hook = null;
+  launchT = 0;
+  state = "launching";
+  invDirty = true;
+  showHint("");
+}
+
+// Lift-off: the ship rises out of view, then the win screen.
+function updateLaunch(dt) {
+  launchT += dt;
+  if (launchT > 0.6) spawnDebris(3.2 + Math.random() * 0.6, SUMMIT.top - 1 - launchOffset(), "#ffb347", 2);
+  if (launchT >= LAUNCH_TIME) win();
+}
+const launchOffset = () => (launchT === null || launchT < 0.6 ? 0 : (launchT - 0.6) ** 2 * 3); // rows risen: slow enough to watch it go
 
 const formatTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -1489,8 +1474,7 @@ function renderSheet() {
     const owned = r.gear && player.gear[r.gear];
     btn.disabled = !canCraft(r);
     btn.textContent = !unlocked(r) ? `Unlocks on ${LEVELS[r.unlock].name.toLowerCase()}`
-      : grounded(r) ? "Wrecked by the storm"
-      : r.id === "repair" && !player.torn ? "Nothing to repair"
+      : r === SHIP_RECIPE ? (hasAll(r) ? "Take them to the ship" : missingText(r))
       : owned ? "You have it" : canCraft(r) ? "Craft" : missingText(r);
   }
 }
@@ -1674,19 +1658,9 @@ function drawCell(c, x, y, px, py, now) {
       ctx.stroke();
       break;
     }
-    case C.BEACON: {
-      const pulse = 0.5 + Math.sin(now / 300) * 0.25;
-      const g = ctx.createRadialGradient(px + 12, py + 8, 2, px + 12, py + 8, 40);
-      g.addColorStop(0, `rgba(255,220,120,${pulse})`);
-      g.addColorStop(1, "rgba(255,220,120,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(px - 30, py - 32, 84, 84);
-      ctx.fillStyle = "#e8c35a";
-      ctx.fillRect(px + 9, py + 6, 6, 18);
-      ctx.fillStyle = "#fff3c4";
-      ctx.fillRect(px + 7, py + 1, 10, 6);
+    case C.SHIP:
+      drawShip(px, py, now);
       break;
-    }
   }
 }
 
@@ -1865,6 +1839,7 @@ function drawTarget() {
 
 function drawPlayer(now) {
   const p = player;
+  if (launchT !== null) return; // aboard the ship
   if (p.hurtT > 0 && Math.floor(now / 80) % 2) return; // blink after a hit
   const px = p.x * T, py = p.y * T - camTop * T, w = p.w * T, h = p.h * T;
   if (p.hook) { // rope
@@ -1876,7 +1851,6 @@ function drawPlayer(now) {
     ctx.stroke();
   }
   if (p.ride?.type === "balloon") drawBalloon(px, py, w, h);
-  if (p.chute) drawChute(px, py, w);
   if (p.gliding) {
     ctx.fillStyle = "#e6dcc8";
     ctx.beginPath();
@@ -1900,16 +1874,30 @@ function drawPlayer(now) {
   const rr = (x, y, ww, hh, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, y, ww, hh, r); ctx.fill(); };
   ctx.fillStyle = "rgba(0,0,0,0.18)"; // shadow at the feet
   if (p.onGround) { ctx.beginPath(); ctx.ellipse(px + w / 2, py + h, w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
-  rr(px + 2, py + h * 0.6, w / 2 - 2.5, h * 0.4 + walk * 0.3, 3, "#2f3e66"); // legs
-  rr(px + w / 2 + 0.5, py + h * 0.6, w / 2 - 2.5, h * 0.4 - walk * 0.3, 3, "#2f3e66");
-  rr(px - 0.5, py + h * 0.3, w + 1, h * 0.36, 5, "#e07a3f"); // shirt
-  rr(px + 1, py + h * 0.3, w - 2, 3, 1.5, "rgba(255,255,255,0.18)");
-  rr(px, py - 1, w, h * 0.33, 6, "#f1c9a0"); // head
-  rr(px, py - 2, w, 6, [6, 6, 2, 2], "#4a2f1f"); // hair
-  ctx.fillStyle = "#1b1b1b"; // eye
-  ctx.beginPath(); ctx.arc(p.face > 0 ? px + w - 5 : px + 5, py + 8, 1.8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "rgba(230,120,110,0.45)"; // cheek
-  ctx.beginPath(); ctx.arc(p.face > 0 ? px + w - 8 : px + 8, py + 11, 1.8, 0, Math.PI * 2); ctx.fill();
+  // A small alien in a flight suit.
+  rr(px + 2, py + h * 0.6, w / 2 - 2.5, h * 0.4 + walk * 0.3, 3, "#4b3f8f"); // legs
+  rr(px + w / 2 + 0.5, py + h * 0.6, w / 2 - 2.5, h * 0.4 - walk * 0.3, 3, "#4b3f8f");
+  rr(px - 0.5, py + h * 0.3, w + 1, h * 0.36, 5, "#7a6ae0"); // suit
+  rr(px + 1, py + h * 0.3, w - 2, 3, 1.5, "rgba(255,255,255,0.2)");
+  ctx.fillStyle = "#ffd56b"; // badge
+  ctx.beginPath(); ctx.arc(px + w / 2, py + h * 0.42, 1.8, 0, Math.PI * 2); ctx.fill();
+  const fx = p.face > 0 ? 1 : -1, hx = px + w / 2;
+  ctx.strokeStyle = "#7cc35a"; // antennae
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(hx - 3, py + 1); ctx.lineTo(hx - 6 + fx, py - 7);
+  ctx.moveTo(hx + 3, py + 1); ctx.lineTo(hx + 6 + fx, py - 7);
+  ctx.stroke();
+  ctx.fillStyle = "#c6f08a";
+  ctx.beginPath(); ctx.arc(hx - 6 + fx, py - 7, 2, 0, Math.PI * 2); ctx.arc(hx + 6 + fx, py - 7, 2, 0, Math.PI * 2); ctx.fill();
+  rr(px - 1, py - 1, w + 2, h * 0.34, 8, "#8fd16a"); // head
+  ctx.fillStyle = "#1b1b1b"; // one big eye
+  ctx.beginPath(); ctx.ellipse(hx + fx * 3, py + 7.5, 3.6, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(hx + fx * 3 + 1.2, py + 6, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(40,70,30,0.6)"; // smile
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(hx + fx * 3, py + 12, 2.2, 0.2, Math.PI - 0.2); ctx.stroke();
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
   if (p.ride?.type === "boat") drawBoat(px, py, w, h);
   drawSword(px, py, w, h);
@@ -2039,20 +2027,43 @@ function drawBoat(px, py, w, h) {
   ctx.fillRect(cx + 4, y - 14, 2, 20);
 }
 
-function drawChute(px, py, w) {
-  const cx = px + w / 2, top = py - 46;
-  ctx.strokeStyle = "rgba(230,220,200,0.8)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (const dx of [-30, -12, 12, 30]) { ctx.moveTo(cx, py + 8); ctx.lineTo(cx + dx, top + 12); }
-  ctx.stroke();
-  ["#e07a3f", "#f4efe2", "#7ee8f0", "#f4efe2", "#e07a3f"].forEach((c, i) => {
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.ellipse(cx, top + 12, 34, 22, 0, Math.PI + (i * Math.PI) / 5, Math.PI + ((i + 1) * Math.PI) / 5);
-    ctx.lineTo(cx, top + 12);
-    ctx.fill();
-  });
+// The crashed ship: a small rocket, tilted and smoking until it is whole again, then lifting off.
+function drawShip(px, py, now) {
+  const rising = launchT !== null;
+  const cx = px + T / 2, base = py + T - launchOffset() * T;
+  ctx.save();
+  ctx.translate(cx, base);
+  if (!rising) ctx.rotate(-0.22);
+  else if (launchT < 0.6) ctx.translate(Math.sin(now / 20) * 1.5, 0); // the engine shakes it first
+  if (rising) { // flame
+    const f = 14 + Math.sin(now / 40) * 4;
+    ctx.fillStyle = "#ffb347";
+    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.quadraticCurveTo(0, f * 2, 7, 0); ctx.fill();
+    ctx.fillStyle = "#fff3c4";
+    ctx.beginPath(); ctx.moveTo(-4, 0); ctx.quadraticCurveTo(0, f, 4, 0); ctx.fill();
+  }
+  ctx.fillStyle = "#d8573f"; // fins
+  ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-19, 2); ctx.lineTo(-10, -20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(19, 2); ctx.lineTo(10, -20); ctx.fill();
+  ctx.fillStyle = "#c8d2e0"; // body
+  ctx.beginPath(); ctx.roundRect(-11, -50, 22, 48, [11, 11, 4, 4]); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  ctx.fillRect(-7, -44, 3, 36);
+  ctx.fillStyle = "#d8573f"; // nose
+  ctx.beginPath(); ctx.moveTo(-11, -40); ctx.quadraticCurveTo(0, -66, 11, -40); ctx.fill();
+  ctx.fillStyle = "#3d5a80"; // window
+  ctx.beginPath(); ctx.arc(0, -30, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#7ee8f0";
+  ctx.beginPath(); ctx.arc(-1.5, -31.5, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#4a5266"; // nozzle
+  ctx.fillRect(-6, -3, 12, 4);
+  ctx.restore();
+  if (rising) return;
+  for (let i = 0; i < 3; i++) { // smoke from the wreck
+    const t = ((now / 1000 + i / 3) % 1);
+    ctx.fillStyle = `rgba(120,120,130,${0.35 * (1 - t)})`;
+    ctx.beginPath(); ctx.arc(cx + 8 + t * 10, base - 40 - t * 30, 3 + t * 6, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawBalloon(px, py, w, h) {
@@ -2115,7 +2126,7 @@ function drawEffects() {
 
 // A warm glow at the bottom edge when you are close to falling out of the view.
 function drawEdgeWarning(now) {
-  if (descending) return;
+  if (shipFound) return;
   const dist = camTop + VIEW_H - (player.y + player.h);
   const a = Math.max(0, Math.min(1, (6 - dist) / 6)) * (0.45 + Math.sin(now / 200) * 0.1);
   if (a <= 0) return;
@@ -2140,6 +2151,7 @@ function frame(now) {
     updateWater(dt);
     if (state === "playing") updateCamera(dt);
   }
+  if (state === "launching") updateLaunch(dt);
   updateEffects(dt);
   pressed.clear();
 

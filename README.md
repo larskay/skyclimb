@@ -1,6 +1,6 @@
 # Skyclimb
 
-A vertical 2D cell game. You climb floating islands. To reach each new island you gather parts on the way up and put them together into a way up: a ladder, a rocket pack, and later a helicopter and more. The view only scrolls up. Fall out of the bottom of it and you lose. At the summit you light the beacon, and then you have to get back down.
+A vertical 2D cell game. You are an alien who crash-landed on a strange planet, and you climb floating islands. To reach each new island you gather parts on the way up and put them together into a way up: a ladder, a rocket pack, and later a helicopter and more. The view only scrolls up. Fall out of the bottom of it and you lose. Your ship lies broken on the summit: bring it its four lost parts and fly home.
 
 ## The climb
 
@@ -26,15 +26,12 @@ You have 3 hearts. A monster's touch costs one and knocks you back (off a ladder
 - **Wooden sword** (2 wood + 1 fiber) unlocks on island 1; **iron sword** (2 iron + wood, twice the damage) on island 4.
 - Tap a monster, press F, or the ⚔ button. Bats and hornets drop fiber, crawlers drop iron.
 
-## The way down
+## Your ship
 
-Lighting the beacon brings a storm that wrecks everything that flies (rocket pack, hook, glider, balloon, helicopter). The only way down is a parachute: jump off, then press Jump again to open it. On the way down, a fall of more than 10 rows without it kills you.
+The ship crashed on the summit, and four parts (thruster, fuel cell, nav core, hull plate) flew out and buried themselves on the way up. Each new game hides them somewhere new: one in the ground, one on islands 1–3, one on islands 4–6 and one on island 7 or the summit. They look like the dirt or rock around them, apart from a faint glint now and then.
 
-- The four parachute parts (harness, cords, canopy, ripcord) are buried on the ground, island 2, island 5 and island 7. They look like the dirt or rock around them, apart from a faint glint every few seconds. They have to be found on the way up.
-- The first time you land on island 4 on the way down, a gust tears the canopy. You have to craft a repair kit (1 cloth + 1 rope) before it opens again.
-- Landing on the ground wins.
-
-Development happens in `beta/` (live at `/skyclimb/beta/`); a release copies `beta/index.html`, `style.css` and `game.js` to the root.
+- Reach the ship with all four and it lifts off: you win.
+- Reach it with a part missing and it only says something is missing. From then on the view follows you down as well, so you can go back to look, but a fall of more than 10 rows kills you: fly or glide down.
 
 ## Run it
 

@@ -36,6 +36,10 @@ const HELI_UP = 6;
 const HELI_DOWN = 4;
 const HELI_SIDE = 6;
 const HINT_SECONDS = 7;
+const SWIM_FACTOR = 0.35; // you paddle at this share of walking speed
+const CURRENT = -2.2; // the lake's current pulls toward the start shore faster than you can paddle
+const BOAT_SPEED = 4;
+const LAKE = { x0: 6, x1: 13 }; // the lake on the ground, between the start and the materials
 const CHUTE_FALL = 3; // rows per second under an open parachute
 const SAFE_FALL = 10; // on the way down, a longer fall than this without a parachute is fatal
 const MAX_HEARTS = 3;
@@ -52,7 +56,7 @@ const C = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, BUSH: 6, VINE: 7,
   IRON: 8, CRYSTAL: 9, LADDER: 10, FIXED_LADDER: 11, BEACON: 12, PAD: 13, WIND: 14,
   CRATE_SEAT: 15, CRATE_ROTOR: 16, CRATE_ENGINE: 17, CRATE_TANK: 18,
-  BURIED_HARNESS: 19, BURIED_CORDS: 20, BURIED_CANOPY: 21, BURIED_RIPCORD: 22,
+  BURIED_HARNESS: 19, BURIED_CORDS: 20, BURIED_CANOPY: 21, BURIED_RIPCORD: 22, WATER: 23,
 };
 
 // hard = seconds to mine; drop = item; chance = drop probability
@@ -71,6 +75,7 @@ const CELL = {
   [C.BEACON]: { solid: false, color: "#ffd56b" },
   [C.PAD]: { solid: false, hard: 0.4, drop: "pad", color: "#e0a23a" },
   [C.WIND]: { solid: false, wind: true },
+  [C.WATER]: { solid: false, water: true },
   [C.CRATE_SEAT]: { solid: false, hard: 0.5, drop: "seat", crate: "🪑", color: "#a57442" },
   [C.CRATE_ROTOR]: { solid: false, hard: 0.5, drop: "rotor", crate: "🌀", color: "#a57442" },
   [C.CRATE_ENGINE]: { solid: false, hard: 0.5, drop: "engine", crate: "⚙️", color: "#a57442" },
@@ -105,12 +110,15 @@ const ITEMS = {
   pad: { label: "Bounce pad", icon: "🔼", use: "place" },
   balloon: { label: "Balloon", icon: "🎈", use: "ride" },
   heli: { label: "Helicopter", icon: "🚁", use: "ride" },
+  boat: { label: "Boat", icon: "🛶", use: "ride" },
 };
 const MATERIALS = Object.keys(ITEMS).filter((k) => !ITEMS[k].icon);
 
 const RECIPES = [
   { group: "gear", id: "ladder", unlock: 0, name: "Ladder ×4", needs: { wood: 2, fiber: 1 }, gives: { ladder: 4 },
     hint: "Select it, then tap an empty cell next to something." },
+  { group: "gear", id: "boat", unlock: 0, name: "Boat", needs: { wood: 3, fiber: 2 }, gives: { boat: 1 },
+    hint: "Tap it in the bar at the water's edge. ◀ ▶ to row, Jump at the shore to step out." },
   { group: "gear", id: "sword", unlock: 1, gear: "sword", name: "Wooden sword", needs: { wood: 2, fiber: 1 },
     hint: "Bats live higher up. Tap a monster, or press ⚔ / F, to hit it." },
   { group: "gear", id: "jetpack", unlock: 2, gear: "jetpack", name: "Rocket pack", needs: { iron: 3, crystal: 2, wood: 2 },
@@ -162,6 +170,7 @@ function isSolid(x, y) {
 }
 const isLadder = (x, y) => CELL[get(x, y)]?.ladder === true;
 const isWind = (x, y) => CELL[get(x, y)]?.wind === true;
+const isWater = (x, y) => CELL[get(x, y)]?.water === true;
 // Cells you can place a ladder or pad into.
 const isOpen = (x, y) => inside(x, y) && (get(x, y) === C.AIR || isWind(x, y));
 
@@ -214,7 +223,7 @@ function fill(x0, x1, y0, y1, c) {
 const GROUND = 225;
 // Each island's hint shows the first time you stand on it.
 const LEVELS = [
-  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "Climb the ladder. Gather wood and fiber, and watch the ground for a faint glint." },
+  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "The ladder is broken, and the current is too strong to swim. Watch the ground for a faint glint." },
   { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood. Bats live above here: a sword keeps them off." },
   { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "The fixed ladders end here." },
   { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here." },
@@ -236,16 +245,21 @@ function buildWorld() {
     for (let y = GROUND + 1; y < H; y++) set(x, y, y < GROUND + 3 ? C.DIRT : C.STONE);
   }
   set(20, H - 1, C.IRON);
-  addTree(3, GROUND, 5);
+  // The start shore has just enough for a boat; the materials for the ladder are across the lake.
+  fill(LAKE.x0, LAKE.x1, GROUND, GROUND + 1, C.WATER);
+  addTree(4, GROUND, 3);
+  addBushes(GROUND, [2]);
+  addTree(17, GROUND, 5);
   addTree(21, GROUND, 4);
-  addBushes(GROUND, [7, 9, 11, 18, 23]);
+  addBushes(GROUND, [15, 19, 23]);
 
   // Fixed ladders up to island 1 and island 2
   buildIsland(rng, L1);
   addTree(4, L1.top, 4);
   addBushes(L1.top, [7, 10, 12]);
   addOre(rng, L1, C.IRON, 1, 3, 5);
-  fill(15, 15, L1.top, GROUND - 1, C.FIXED_LADDER);
+  // The old ladder up: its bottom rungs are gone, so the gap needs crafted ladders.
+  fill(1, 1, L1.top, L1.top + 6, C.FIXED_LADDER);
 
   buildIsland(rng, L2);
   addTree(17, L2.top, 5);
@@ -341,7 +355,7 @@ let descending; // the beacon is lit: the way home is down, and only a parachute
 function reset() {
   buildWorld();
   player = {
-    x: 5, y: GROUND - 1.7, w: 0.7, h: 1.7, vx: 0, vy: 0,
+    x: 2.9, y: GROUND - 1.7, w: 0.7, h: 1.7, vx: 0, vy: 0,
     onGround: false, climbing: false, face: 1,
     gear: { jetpack: false, hook: false, glider: false, parachute: false, sword: false, ironsword: false },
     fuel: 0, thrusting: false, gliding: false, launched: false,
@@ -609,6 +623,7 @@ function updatePlayer(dt) {
 
 function updateWalk(dt, input) {
   const p = player;
+  if (overlaps(isWater) && p.vy >= -3) { updateSwim(dt, input); return; } // a jump out of the water is not swimming
   const onLadder = overlapsLadder();
   const ladderBelow = isLadder(centerCol(), Math.floor(p.y + p.h + 0.05));
   if ((onLadder && (input.up || input.dn)) || (p.onGround && input.dn && ladderBelow)) p.climbing = true;
@@ -666,10 +681,26 @@ function updateWalk(dt, input) {
   }
 }
 
+// You can paddle and stay afloat, but the current always wins: it carries you back to the start shore.
+function updateSwim(dt, input) {
+  const p = player;
+  p.climbing = false; p.chute = false; p.fallFrom = null; p.onGround = false;
+  const atWall = boxHitsSolid(p.x - 0.1, p.y, p.x + p.w + 0.1, p.y + p.h - 0.2);
+  const headDry = !isWater(centerCol(), Math.floor(p.y + 0.2));
+  if (input.jump && headDry && atWall) p.vy = -JUMP; // climb out at the bank
+  else if (input.jumpHeld || input.up) p.vy = headDry ? 0 : Math.max(-3, p.vy - 25 * dt); // float with the head out, never above the water
+  else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
+  p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
+  if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 0.5); }
+  moveX(p.vx * dt);
+  moveY(p.vy * dt, true);
+}
+
 // On the way down a long fall without a parachute is fatal; returns true if it was.
 function judgeFall() {
   const p = player;
   if (p.onGround || p.climbing) {
+    p.swimWarned = false;
     const fell = p.fallFrom === null ? 0 : p.y - p.fallFrom;
     p.fallFrom = null;
     p.chute = false;
@@ -851,6 +882,7 @@ function vehicleBox(type, x, y) {
 function startRide(type) {
   const p = player;
   if (p.ride || inv[type] <= 0 || state !== "playing") return;
+  if (type === "boat") { launchBoat(); return; }
   if (boxHitsSolid(...vehicleBox(type, p.x, p.y))) { toast("No room here", p.x, p.y - 0.5); return; }
   inv[type]--;
   invDirty = true;
@@ -860,14 +892,50 @@ function startRide(type) {
   selected = null;
 }
 
+// The boat goes in next to you at the water's edge; you sit in it at the surface.
+function launchBoat() {
+  const p = player;
+  const row = Math.floor(p.y + p.h + 0.05);
+  const col = [0, p.face, -p.face].map((dx) => centerCol() + dx).find((c) => isWater(c, row));
+  if (col === undefined) { toast("Launch it at the water's edge", p.x, p.y - 0.5); return; }
+  p.x = col + 0.5 - p.w / 2;
+  p.y = row + 0.35 - p.h;
+  p.vx = p.vy = 0;
+  inv.boat--;
+  invDirty = true;
+  p.ride = { type: "boat", fuel: Infinity };
+  p.hook = null; p.climbing = false;
+  selected = null;
+}
+
+function rowBoat(input) {
+  const p = player;
+  if (input.jump) {
+    if (!boxHitsSolid(p.x - 0.15, p.y, p.x + p.w + 0.15, p.y + p.h)) { toast("Row to the shore first", p.x, p.y - 0.5); return; }
+    endRide(); p.vy = -JUMP; return;
+  }
+  const ox = p.x;
+  p.vx = (input.right - input.left) * BOAT_SPEED;
+  return ox;
+}
+
 function endRide() {
   if (!player.ride) return;
+  if (player.ride.type === "boat") inv.boat++; // you pull it out of the water
   player.ride = null;
   invDirty = true;
 }
 
 function updateRide(dt, input) {
   const p = player, r = p.ride;
+  if (r.type === "boat") {
+    const ox = rowBoat(input);
+    if (ox === undefined) return;
+    moveX(p.vx * dt);
+    if (!isWater(centerCol(), Math.floor(p.y + p.h))) p.x = ox; // keep the hull on the water
+    p.vy = 0;
+    return;
+  }
   r.fuel = Math.max(0, r.fuel - dt);
   let vyTarget;
   if (r.type === "balloon") {
@@ -937,8 +1005,10 @@ function placeItem(cell) {
 
 // Above island 3 the wind takes ladders: each island needs a new idea from here on.
 const LADDER_CEILING = L3.top;
+// A ladder leans on rock beside it or stands on or hangs from another ladder; ladders
+// chained sideways would bridge the lake.
 const anchoredAt = (x, y) =>
-  [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isSolid(x + dx, y + dy) || isLadder(x + dx, y + dy));
+  [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isSolid(x + dx, y + dy)) || isLadder(x, y + 1) || isLadder(x, y - 1);
 
 // Why a ladder can't go here, or null if it can. Every refusal is shown, so a tap never does nothing.
 function ladderProblem(x, y) {
@@ -1129,10 +1199,10 @@ function lightBeacon() {
   p.hook = null;
   if (selected === "hook") selected = null;
   invDirty = true;
-  const missing = RECIPES.find((r) => r.id === "parachute").needs;
-  const lacking = Object.keys(missing).filter((k) => inv[k] < 1).map((k) => ITEMS[k].label.toLowerCase());
-  showHint("The beacon is lit, and a storm rolls in. It wrecks everything that flies. Get back to the ground: only a parachute will do. "
-    + (p.gear.parachute ? "" : lacking.length ? `Still missing: ${lacking.join(", ")}.` : "Craft it in the backpack."));
+  const ready = p.gear.parachute || canCraft(RECIPES.find((r) => r.id === "parachute"));
+  // Don't name what is missing: finding out is part of the game.
+  showHint("The beacon is lit, and a storm rolls in. It wrecks everything that flies. "
+    + (ready ? "Get back to the ground." : "You are missing something to get home."));
   hintTimer = HINT_SECONDS * 2;
 }
 
@@ -1194,6 +1264,7 @@ function visibleSlots() {
   if (player.gear.hook) keys.push("hook");
   if (inv.balloon > 0 || player.ride?.type === "balloon") keys.push("balloon");
   if (inv.heli > 0 || player.ride?.type === "heli") keys.push("heli");
+  if (inv.boat > 0 || player.ride?.type === "boat") keys.push("boat");
   return keys;
 }
 
@@ -1276,7 +1347,8 @@ function renderHud() {
   hudHeight.textContent = `${Math.max(0, Math.round(GROUND - (p.y + p.h)))} m`;
   hudTime.textContent = formatTime(elapsed);
   let fuel = null;
-  if (p.ride) fuel = [p.ride.type === "balloon" ? "🔥" : "⛽", p.ride.fuel / (p.ride.type === "balloon" ? BALLOON_FUEL : HELI_FUEL)];
+  if (p.ride?.type === "boat") fuel = null;
+  else if (p.ride) fuel = [p.ride.type === "balloon" ? "🔥" : "⛽", p.ride.fuel / (p.ride.type === "balloon" ? BALLOON_FUEL : HELI_FUEL)];
   else if (p.gear.jetpack) fuel = ["🚀", p.fuel / ROCKET_FUEL];
   hudFuel.hidden = !fuel;
   if (fuel) { hudFuelIcon.textContent = fuel[0]; hudFuelBar.style.transform = `scaleX(${Math.max(0, fuel[1])})`; }
@@ -1603,6 +1675,7 @@ function drawPlayer(now) {
   ctx.fillStyle = "#1b1b1b"; // eye
   ctx.fillRect(p.face > 0 ? px + w - 6 : px + 3, py + 7, 3, 3);
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
+  if (p.ride?.type === "boat") drawBoat(px, py, w, h);
   drawSword(px, py, w, h);
 }
 
@@ -1672,6 +1745,35 @@ function drawSword(px, py, w, h) {
     ctx.arc(cx + dir * 5, cy, 18, dir > 0 ? -1.2 : Math.PI - 0.6, dir > 0 ? 0.6 : Math.PI + 1.2);
     ctx.stroke();
   }
+}
+
+function drawWater(now) {
+  const off = camTop * T;
+  const r0 = Math.max(0, Math.floor(camTop) - 1), r1 = Math.min(H - 1, Math.floor(camTop + VIEW_H) + 1);
+  for (let y = r0; y <= r1; y++)
+    for (let x = 0; x < W; x++) {
+      if (!isWater(x, y)) continue;
+      const px = x * T, py = Math.round(y * T - off);
+      ctx.fillStyle = "rgba(48,120,190,0.62)";
+      ctx.fillRect(px, py, T, T);
+      if (isWater(x, y - 1)) continue;
+      ctx.fillStyle = "rgba(190,230,255,0.7)"; // the surface, drifting with the current
+      const o = (now / 60 + x * 7) % T;
+      ctx.fillRect(px, py, T, 2);
+      ctx.fillRect(px + T - o, py + 4, 6, 1.5);
+    }
+}
+
+function drawBoat(px, py, w, h) {
+  const cx = px + w / 2, y = py + h - 10;
+  ctx.fillStyle = "#8a5a2e";
+  ctx.beginPath();
+  ctx.moveTo(cx - 20, y); ctx.lineTo(cx + 20, y); ctx.lineTo(cx + 14, y + 12); ctx.lineTo(cx - 14, y + 12);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#b07a3e";
+  ctx.fillRect(cx - 20, y, 40, 3);
+  ctx.fillStyle = "#6e4a26"; // oar
+  ctx.fillRect(cx + 4, y - 14, 2, 20);
 }
 
 function drawChute(px, py, w) {
@@ -1783,6 +1885,7 @@ function frame(now) {
   drawTarget();
   drawMonsters(now);
   drawPlayer(now);
+  drawWater(now);
   drawEffects();
   ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
   drawEdgeWarning(now);

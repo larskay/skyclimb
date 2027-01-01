@@ -226,7 +226,7 @@ function fill(x0, x1, y0, y1, c) {
 const GROUND = 225;
 // Each island's hint shows the first time you stand on it.
 const LEVELS = [
-  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "The ladder is broken, and the current is too strong to swim. Watch the ground for a faint glint." },
+  { name: "Ground", cx: 12, top: GROUND, hw: 12, hint: "The ladder is broken, and the current is too strong to swim." },
   { name: "Island 1", cx: 8, top: 210, hw: 6, hint: "Mine bushes, vines and leaves for fiber. Trees give wood. Bats live above here: a sword keeps them off." },
   { name: "Island 2", cx: 18, top: 194, hw: 5, hint: "The fixed ladders end here." },
   { name: "Island 3", cx: 6, top: 176, hw: 6, hint: "Ladders blow away above here." },
@@ -747,13 +747,19 @@ function updateSwim(dt, input) {
   const atWall = boxHitsSolid(p.x - 0.1, p.y, p.x + p.w + 0.1, p.y + p.h - 0.2);
   const headDry = !isWater(centerCol(), Math.floor(p.y + 0.2));
   if (input.jump && headDry && atWall) p.vy = -JUMP; // climb out at the bank
-  else if (input.jumpHeld || input.up) p.vy = headDry ? 0 : Math.max(-3, p.vy - 25 * dt); // float with the head out, never above the water
+  else if (input.jumpHeld || input.up) {
+    // Paddle toward floating depth: the body under water, only the head above the surface.
+    const col = centerCol();
+    let surf = Math.floor(p.y + p.h);
+    while (isWater(col, surf - 1)) surf--;
+    p.vy = Math.max(-3, Math.min(2, (surf - 0.45 - p.y) * 4));
+  }
   else p.vy = Math.min(2, p.vy + GRAVITY * 0.3 * dt);
   p.vx = (input.right - input.left) * SPEED * SWIM_FACTOR + CURRENT;
-  if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 0.5); }
+  if (!p.swimWarned) { p.swimWarned = true; toast("The current is too strong to swim", p.x, p.y - 2); }
   const before = p.breath;
   p.breath -= dt * (headDry ? 1 : 2);
-  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 0.5);
+  if (before > 3 && p.breath <= 3) toast("Get out of the water!", p.x, p.y - 2);
   if (p.breath <= 0) { lose("You drowned", "You stayed in the water too long."); return; }
   moveX(p.vx * dt);
   moveY(p.vy * dt, true);
@@ -971,6 +977,26 @@ function launchBoat() {
   selected = null;
 }
 
+// Is there water in this column at or below row y, before the ground?
+function waterBelow(x, y) {
+  for (; inside(x, y) && !isSolid(x, y); y++) if (isWater(x, y)) return true;
+  return false;
+}
+
+// The boat rests on the water's surface and sinks with it when the lake drains; with no
+// water left under it, it runs aground and you climb out.
+function settleBoat(dt) {
+  const p = player, col = centerCol();
+  const row = Math.floor(p.y + p.h);
+  if (isWater(col, row) && !isWater(col, row - 1)) { p.y = row + 0.35 - p.h; p.vy = 0; return; }
+  if (isWater(col, row - 1)) { p.y = row - 1 + 0.35 - p.h; p.vy = 0; return; } // the water rose
+  p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+  moveY(p.vy * dt, true);
+  const r2 = Math.floor(p.y + p.h);
+  if (isWater(col, r2)) { p.y = r2 + 0.35 - p.h; p.vy = 0; return; }
+  if (p.onGround) { endRide(); toast("The boat ran aground", p.x, p.y - 0.5); }
+}
+
 function rowBoat(input) {
   const p = player;
   if (input.jump) {
@@ -996,8 +1022,8 @@ function updateRide(dt, input) {
     const ox = rowBoat(input);
     if (ox === undefined) return;
     moveX(p.vx * dt);
-    if (!isWater(centerCol(), Math.floor(p.y + p.h))) p.x = ox; // keep the hull on the water
-    p.vy = 0;
+    if (!waterBelow(centerCol(), Math.floor(p.y + p.h))) p.x = ox; // never row out over dry land
+    settleBoat(dt);
     return;
   }
   r.fuel = Math.max(0, r.fuel - dt);
@@ -1843,6 +1869,30 @@ function drawPlayer(now) {
   if (p.ride?.type === "heli") drawHeli(px, py, w, h, now);
   if (p.ride?.type === "boat") drawBoat(px, py, w, h);
   drawSword(px, py, w, h);
+  drawAir(px, py, w, now);
+}
+
+// Air bubbles over the head while you are short of breath: one per second left, popping as it runs out.
+function drawAir(px, py, w, now) {
+  const p = player;
+  if (p.breath >= BREATH) return;
+  const n = Math.ceil(BREATH), left = Math.max(0, p.breath);
+  const R = 6, gap = 14, x0 = px + w / 2 - ((n - 1) * gap) / 2, y = py - 20;
+  const warn = left <= 3 && Math.floor(now / 180) % 2;
+  ctx.fillStyle = "rgba(10,20,40,0.6)"; // a dark pill so the bubbles stand out on sky and water
+  ctx.beginPath(); ctx.roundRect(x0 - R - 5, y - R - 4, (n - 1) * gap + 2 * R + 10, 2 * R + 8, R + 4); ctx.fill();
+  for (let i = 0; i < n; i++) {
+    const fill = Math.min(1, Math.max(0, left - i)); // the bubble being used shrinks
+    const bx = x0 + i * gap;
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(bx, y, R, 0, Math.PI * 2); ctx.stroke();
+    if (fill <= 0) continue;
+    ctx.fillStyle = warn ? "#ff7a6e" : "#9fdcff";
+    ctx.beginPath(); ctx.arc(bx, y, R * fill, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath(); ctx.arc(bx - R * 0.35, y - R * 0.35, R * 0.28 * fill, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawMonsters(now) {

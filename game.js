@@ -397,7 +397,7 @@ const MONSTER_TYPES = {
 };
 const SPAWNS = [
   ["bat", 17, L2.top - 5], ["bat", 9, L2.top - 2], ["bat", 13, L3.top + 6],
-  ["bat", 3, L3.top - 4], ["crawler", 19, L4.top], ["hornet", 12, L5.top + 4],
+  ["bat", 3, L3.top - 4], ["crawler", 19, L4.top], ["hornet", 17, L5.top + 4],
   ["crawler", 4, L5.top], ["hornet", 13, L6.top + 8], ["hornet", 11, L7.top + 10],
   ["crawler", 15, L7.top], ["hornet", 10, SUMMIT.top + 12],
 ];
@@ -829,13 +829,30 @@ function moveFlyer(m, dt) {
     const hd = Math.hypot(hx, hy) || 1;
     tx = hx / hd * Math.min(1, hd); ty = hy / hd * Math.min(1, hd);
   }
+  if (m.detourT > 0) { m.detourT -= dt; [tx, ty] = m.detour; }
   const swoop = m.flee <= 0 && d < SWOOP_RANGE ? 2 : 1;
   const k = Math.min(1, dt * (swoop > 1 ? 6 : 3));
   m.vx += (tx * m.def.speed * swoop - m.vx) * k;
   m.vy += (ty * m.def.speed * swoop - m.vy) * k;
   const nx = m.x + m.vx * dt, ny = m.y + m.vy * dt;
-  if (!isSolid(Math.floor(nx), Math.floor(m.y))) m.x = nx; else m.vx = 0;
-  if (!isSolid(Math.floor(m.x), Math.floor(ny))) m.y = ny; else m.vy = 0;
+  let blocked = false;
+  if (!isSolid(Math.floor(nx), Math.floor(m.y))) m.x = nx; else { m.vx = 0; blocked = true; }
+  if (!isSolid(Math.floor(m.x), Math.floor(ny))) m.y = ny; else { m.vy = 0; blocked = true; }
+  // Bumped into rock: fly around it for a moment instead of pressing against it.
+  if (blocked && !(m.detourT > 0)) { m.detour = openDirection(m, tx, ty); m.detourT = DETOUR_TIME; }
+}
+
+const DETOUR_TIME = 0.6; // seconds a flyer steers around rock before heading for its target again
+const DIRECTIONS = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+// The open direction closest to where it wanted to go, so it slides along the rock.
+function openDirection(m, tx, ty) {
+  let best = [0, 1], score = -Infinity;
+  for (const [dx, dy] of DIRECTIONS) {
+    if ([0.6, 1.2, 1.8].some((r) => isSolid(Math.floor(m.x + dx * r), Math.floor(m.y + dy * r)))) continue;
+    const sc = dx * tx + dy * ty;
+    if (sc > score) { score = sc; best = [dx, dy]; }
+  }
+  return best;
 }
 
 function moveCrawler(m, dt) {

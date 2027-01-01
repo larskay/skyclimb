@@ -36,6 +36,7 @@ const HELI_UP = 6;
 const HELI_DOWN = 4;
 const HELI_SIDE = 6;
 const HINT_SECONDS = 7;
+const BUILD_EVERY = 0.2; // seconds between ladders while you hold on the screen
 const SWIM_FACTOR = 0.35; // you paddle at this share of walking speed
 const CURRENT = -2.2; // the lake's current pulls toward the start shore faster than you can paddle
 const BOAT_SPEED = 4;
@@ -351,6 +352,7 @@ function spawnMonsters() {
 let state; // "ready" | "playing" | "dead" | "won"
 let player, inv, camTop, camX, elapsed, mining, particles, toasts, invDirty, selected, seenLevels, hintTimer;
 let tearDone; // the one mishap on the way down has happened
+let building = null; // { last, wait }: a held press that keeps placing ladders
 let descending; // the beacon is lit: the way home is down, and only a parachute gets you there
 
 function reset() {
@@ -421,6 +423,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) relea
 
 function releaseAll() {
   keys.clear();
+  building = null;
   aim.held = false;
   aim.id = null;
   document.querySelectorAll("#touch [data-down]").forEach((b) => b.removeAttribute("data-down"));
@@ -470,7 +473,16 @@ canvas.addEventListener("pointerdown", (e) => {
   if (target) { swingAt(target); return; }
   if (selected === "hook" && e.button === 0) { fireHook(cell); return; }
   // Tap an empty cell to place; hold on a block to mine it.
-  if (e.button === 2 || (e.button === 0 && isOpen(cell.x, cell.y))) { placeItem(cell); return; }
+  if (e.button === 2 || (e.button === 0 && isOpen(cell.x, cell.y))) {
+    const item = placeItem(cell);
+    // Holding after placing a ladder keeps building: where you drag, or on up the column.
+    if (item === "ladder" && e.button === 0) {
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      aim.id = e.pointerId;
+      building = { last: get(cell.x, cell.y) === C.LADDER ? cell : null, wait: BUILD_EVERY * 2 };
+    }
+    return;
+  }
   if (e.button !== 0) return;
   if (CELL[get(cell.x, cell.y)]?.hard !== undefined && !inReach(cell.x, cell.y)) toast("Too far away. Get closer", cell.x, cell.y);
   // Capture can fail (the pointer is already gone); mining still works without it.
@@ -482,6 +494,7 @@ canvas.addEventListener("pointerdown", (e) => {
 function endAim(e) {
   if (e.pointerId !== aim.id) return;
   aim.id = null;
+  building = null;
   aim.held = false;
   if (e.pointerType !== "mouse") aim.visible = false;
 }
@@ -1009,6 +1022,18 @@ function breakCell(x, y) {
 function placeItem(cell) {
   const item = ITEMS[selected]?.use === "place" ? selected : inv.ladder > 0 ? "ladder" : inv.pad > 0 ? "pad" : "ladder";
   if (item === "pad") placePad(cell); else placeLadder(cell);
+  return item;
+}
+
+function updateBuilding(dt) {
+  if (!building || (building.wait -= dt) > 0) return;
+  building.wait = BUILD_EVERY;
+  const aimed = aimCell();
+  const up = building.last && { x: building.last.x, y: building.last.y - 1 };
+  const spot = [aimed, up].find((c) => c && !ladderProblem(c.x, c.y));
+  if (!spot) return; // quietly wait: climb closer, or drag to a new spot
+  placeLadder(spot, true);
+  building.last = spot;
 }
 
 // Above island 3 the wind takes ladders: each island needs a new idea from here on.
@@ -1029,10 +1054,10 @@ function ladderProblem(x, y) {
   return null;
 }
 
-function placeLadder({ x, y }) {
+function placeLadder({ x, y }, quiet = false) {
   if (state !== "playing") return;
   const problem = ladderProblem(x, y);
-  if (problem) { toast(problem, x, y); return; }
+  if (problem) { if (!quiet) toast(problem, x, y); return; }
   set(x, y, C.LADDER);
   inv.ladder--;
   invDirty = true;
@@ -1974,6 +1999,7 @@ function frame(now) {
     updatePlayer(dt);
     if (state === "playing") updateMonsters(dt);
     updateMining(dt);
+    updateBuilding(dt);
     if (state === "playing") updateCamera(dt);
   }
   updateEffects(dt);

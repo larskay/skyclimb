@@ -40,6 +40,7 @@ const BUILD_EVERY = 0.2; // seconds between ladders while you hold on the screen
 const SWIM_FACTOR = 0.35; // you paddle at this share of walking speed
 const CURRENT = -2.2; // the lake's current pulls toward the start shore faster than you can paddle
 const BOAT_SPEED = 4;
+const WATER_TICK = 0.08; // seconds between water flow steps
 const BREATH = 8; // seconds you last in the water before you drown; twice as fast with your head under
 const LAKE = { x0: 6, x1: 13 }; // the lake on the ground, between the start and the materials
 const CHUTE_FALL = 3; // rows per second under an open parachute
@@ -324,6 +325,35 @@ function buildWorld() {
 function bury(x, y, cell) {
   while (y < H - 1 && !isSolid(x, y)) y++;
   set(x, y, cell);
+}
+
+// ---------- Flowing water ----------
+// Water falls into empty space below it, and spreads sideways when water presses on it from
+// above or it can pour over an edge. It never grows: the lake drains into the holes you dig.
+const waterMoved = new Uint8Array(W * H);
+let waterClock = 0, waterFlip = 1;
+function updateWater(dt) {
+  if ((waterClock += dt) < WATER_TICK) return;
+  waterClock = 0;
+  waterFlip = -waterFlip;
+  const y0 = Math.max(0, Math.floor(camTop) - 6), y1 = Math.min(H - 2, Math.floor(camTop + VIEW_H) + 6);
+  waterMoved.fill(0, y0 * W, (y1 + 2) * W);
+  for (let y = y1; y >= y0; y--)
+    for (let i = 0; i < W; i++) {
+      const x = waterFlip > 0 ? i : W - 1 - i;
+      if (get(x, y) !== C.WATER || waterMoved[y * W + x]) continue;
+      flowCell(x, y);
+    }
+}
+function flowCell(x, y) {
+  const move = (nx, ny) => { set(nx, ny, C.WATER); set(x, y, C.AIR); waterMoved[ny * W + nx] = 1; };
+  if (get(x, y + 1) === C.AIR && inside(x, y + 1)) { move(x, y + 1); return; }
+  const pressed = isWater(x, y - 1);
+  for (const dir of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+    const nx = x + dir;
+    if (!inside(nx, y) || get(nx, y) !== C.AIR) continue;
+    if (pressed || (get(nx, y + 1) === C.AIR && inside(nx, y + 1))) { move(nx, y); return; }
+  }
 }
 
 // ---------- Monsters ----------
@@ -2000,6 +2030,7 @@ function frame(now) {
     if (state === "playing") updateMonsters(dt);
     updateMining(dt);
     updateBuilding(dt);
+    updateWater(dt);
     if (state === "playing") updateCamera(dt);
   }
   updateEffects(dt);
